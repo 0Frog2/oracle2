@@ -61,7 +61,7 @@ function parseDateWord(w) {
 }
 
 // ------------------------------------------------------------------ data, storage & sync
-const APP_VERSION = '2.9.0', DATA_VERSION = 2;
+const APP_VERSION = '2.9.1', DATA_VERSION = 2;
 const COLLS = ['lifeGoals', 'wishlist', 'people', 'tasks', 'paychecks', 'transactions', 'savingsMoves', 'recurring', 'goals', 'workouts', 'body', 'focus', 'media', 'assets', 'gifts', 'income'];
 let D = null, saveTimer = null, SNAP = {}, SYNC = null, NOTIFIED = {};
 const UI = {view: 'today', moneyTab: 'overview', gymTab: 'overview', recTab: 'people', calMonth: TODAY.slice(0, 7), calSel: TODAY, gymEx: null, txFilter: 'period', search: '', importPreview: null, sync: {state: 'off', msg: ''}};
@@ -1040,7 +1040,10 @@ V.money_overview = () => {
   return `<div class="grid g2">${split}${left}</div><div class="grid g2 mt">${limitsCard(false)}${catsCard}</div><div class="mt">${monthly}</div>`;
 };
 V.money_tx = () => {
-  const p = currentPeriod();
+  // pay periods, newest first; ‹ › and the dropdown pick which one is shown (UI.txPc), default = the current one
+  const pcs = D.paychecks.slice().sort((a, b) => a.date < b.date ? 1 : -1), cur = currentPeriod();
+  let pi = Math.max(0, pcs.findIndex(x => x.id === (UI.txPc || (cur && cur.pc.id))));
+  const p = pcs.length ? periodOf(pcs[pi]) : null;
   let tx = [...D.transactions];
   if (UI.txFilter === 'period' && p) tx = tx.filter(t => t.date >= p.start && t.date <= p.end);
   if (UI.txFilter === 'savings') tx = tx.filter(t => t.source === 'savings');
@@ -1055,7 +1058,11 @@ V.money_tx = () => {
   const iRow = i => `<div class="txr inc" onclick="A.income('${i.id}')"><i class="dot" style="background:var(--good)"></i><span class="txd">${fd(i.date)}</span><span class="txa good">+${eur(i.amount)}</span><span class="txt"><span class="good">→ ${i.dest === 'savings' ? 'savings' : i.to === 'split' ? 'split' : i.to}</span> <span>${esc(i.note || 'Income')}</span></span></div>`;
   const rows = all.map(t => t.inc ? iRow(t.inc) : t.corr ? cRow(t.corr) : `<div class="txr" onclick="A.expense('${t.id}')"><i class="dot" style="background:${PAL[t.bucket] || 'var(--muted)'}"></i><span class="txd">${fd(t.date)}</span><span class="txa">${eur(t.amount)}</span><span class="txt"><span>${esc(t.category)}</span>${t.note ? ` <span class="muted">· ${esc(t.note)}</span>` : ''}</span>${t.source === 'savings' ? '<span class="txs" title="Paid from savings">↗</span>' : ''}</div>`).join('');
   const empty = !all.length;
-  return `<div class="card"><h3 class="txhead"><span class="seg">${[['period', 'This period'], ['all', 'All'], ['savings', 'From savings']].map(([k, l]) => `<button class="${UI.txFilter === k ? 'on' : ''}" onclick="UI.txFilter='${k}';render()">${l}</button>`).join('')}</span><span class="act muted">${tx.length} · ${eur(sum(tx, t => t.amount))}${incs.length ? ` · <span class="good">+${eur(sum(incs, i => i.amount))} income</span>` : ''}${corr.length ? ` · ${corr.length} correction${corr.length > 1 ? 's' : ''}` : ''}</span></h3>
+  const plabel = x => { const q = periodOf(x); return `${fd(q.start)} – ${fd(q.end)}${q.end.slice(0, 4) !== TODAY.slice(0, 4) ? ' ' + q.end.slice(0, 4) : ''}${cur && cur.pc.id === x.id ? ' (now)' : ''}`; };
+  const picker = UI.txFilter === 'period' && pcs.length ? `<div class="row" style="gap:6px;margin:0 0 12px"><button class="btn sm" ${pi >= pcs.length - 1 ? 'disabled' : ''} onclick="UI.txPc='${(pcs[pi + 1] || {}).id}';render()" title="Previous pay period">‹</button>
+      <select style="flex:1;min-width:0" onchange="UI.txPc=this.value;render()">${pcs.map(x => `<option value="${x.id}" ${x.id === pcs[pi].id ? 'selected' : ''}>${plabel(x)}</option>`).join('')}</select>
+      <button class="btn sm" ${pi <= 0 ? 'disabled' : ''} onclick="UI.txPc='${(pcs[pi - 1] || {}).id}';render()" title="Next pay period">›</button>${cur && pcs[pi].id !== cur.pc.id ? `<button class="btn sm ghost" onclick="UI.txPc=null;render()">Now</button>` : ''}</div>` : '';
+  return `<div class="card"><h3 class="txhead"><span class="seg">${[['period', 'Pay period'], ['all', 'All'], ['savings', 'From savings']].map(([k, l]) => `<button class="${UI.txFilter === k ? 'on' : ''}" onclick="UI.txFilter='${k}';render()">${l}</button>`).join('')}</span><span class="act muted">${tx.length} · ${eur(sum(tx, t => t.amount))}${incs.length ? ` · <span class="good">+${eur(sum(incs, i => i.amount))} income</span>` : ''}${corr.length ? ` · ${corr.length} correction${corr.length > 1 ? 's' : ''}` : ''}</span></h3>${picker}
   <div class="only-mob">${legend([[PAL.needs, 'needs'], [PAL.wants, 'wants'], [PAL.savings, 'savings']])}<div class="small faint" style="margin:4px 0 8px"><span class="warn">↗</span> = paid from savings · tap a row to edit</div>${!empty ? `<div class="txlist">${rows}</div>` : '<div class="empty">No transactions</div>'}</div>
   <div class="only-desk">${!empty ? `<table><tr><th>Date</th><th>Category</th><th>Note</th><th>Bucket</th><th>Paid from</th><th class="n">Amount</th><th></th></tr>${all.map(t => t.inc ? `<tr><td class="muted">${fdl(t.date)}</td><td class="good">Income</td><td>${esc(t.inc.note || '')}</td><td><span class="tag">${t.inc.dest === 'savings' ? 'savings' : t.inc.to === 'split' ? 'split' : t.inc.to}</span></td><td class="muted">${t.inc.dest === 'savings' ? 'into savings' : 'into this month'}</td><td class="n good">+${eur(t.inc.amount)}</td><td class="n"><button class="btn sm ghost" onclick="A.income('${t.inc.id}')">edit</button></td></tr>` : t.corr ? `<tr class="corr"><td class="muted">${fdl(t.date)}</td><td>Manual correction</td><td class="muted">savings balance → ${eur(t.corr.to ?? savingsBalance(t.date))}${t.corr.note ? ' · ' + esc(t.corr.note) : ''}</td><td><span class="tag">—</span></td><td class="muted">not spending</td><td class="n ${t.corr.amount < 0 ? 'bad' : 'good'}">${sg(t.corr.amount)}</td><td class="n"><button class="btn sm ghost" onclick="A.savCorrect('${t.corr.id}')">edit</button></td></tr>` : `<tr><td class="muted">${fdl(t.date)}</td><td>${esc(t.category)}</td><td class="muted">${esc(t.note || '')}</td><td><span class="tag ${t.bucket}">${t.bucket}</span></td><td class="${t.source === 'savings' ? 'warn' : 'muted'}">${t.source === 'savings' ? 'savings' : 'salary'}</td><td class="n">${eur(t.amount)}</td><td class="n"><button class="btn sm ghost" onclick="A.expense('${t.id}')">edit</button></td></tr>`).join('')}</table>` : '<div class="empty">No transactions</div>'}</div></div>`;
 };
@@ -1712,6 +1719,7 @@ async function tourEnd() {
 
 // ---------------- what's new (shown once on each device after an update)
 const CHANGELOG = [
+  {v: '2.9.1', items: ['Transactions: browse any previous pay period with ‹ › or the period list (Pay period filter)']},
   {v: '2.9.0', items: ['Import your Letterboxd and Goodreads history, watchlist and to-read (Records → Media log → Import)', 'Each title once, with every rewatch / reread inside it — open it to see them all, “+ Watched again” to add one', 'Half-star ratings', 'Past watches and reads fill the calendar']},
   {v: '2.8.0', items: ['+ Income: log money from other sources — into this month\'s Wants / Needs / split, or straight to savings', 'Income shows in Transactions and the calendar, never as spending', 'Tasks can be edited from anywhere: tap one in Records, Today or the calendar']},
   {v: '2.7.0', items: ['Wishlist: tick an item as “Received as a gift” — no expense, budgets untouched', 'Records → Gifts: a Received list and “+ Received gift” for gifts that weren\'t on the wishlist', 'People cards show what each person gave you']},
