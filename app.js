@@ -61,7 +61,7 @@ function parseDateWord(w) {
 }
 
 // ------------------------------------------------------------------ data, storage & sync
-const APP_VERSION = '2.9.1', DATA_VERSION = 2;
+const APP_VERSION = '2.9.2', DATA_VERSION = 2;
 const COLLS = ['lifeGoals', 'wishlist', 'people', 'tasks', 'paychecks', 'transactions', 'savingsMoves', 'recurring', 'goals', 'workouts', 'body', 'focus', 'media', 'assets', 'gifts', 'income'];
 let D = null, saveTimer = null, SNAP = {}, SYNC = null, NOTIFIED = {};
 const UI = {view: 'today', moneyTab: 'overview', gymTab: 'overview', recTab: 'people', calMonth: TODAY.slice(0, 7), calSel: TODAY, gymEx: null, txFilter: 'period', search: '', importPreview: null, sync: {state: 'off', msg: ''}};
@@ -448,7 +448,24 @@ function parseDateLine(l) {
 const SET_WR = /([\d]+(?:[.,]\d+)?)\s*(kg|кг|lbs?)\s*[x×х*]\s*(\d+)/i;
 const SET_REPS = /^(?:[^:]{0,20}:\s*)?(\d+)\s*(reps?|повт)/i;
 const SET_OTHER = /^(set|сет|серия|w|warm.?up|d|drop|f|failure)\s*\d*\s*:|^\d+\s*[:.)]\s/i; // timed/distance sets → ignored
+// Hevy's CSV export (Settings → Export & import data → Export workouts): one row per set
+function parseHevyCSV(text) {
+  const rows = parseCSV(text), by = new Map();
+  for (const r of rows) {
+    const date = parseDateLine(r.start_time || ''), ex = (r.exercise_title || '').trim(); if (!date || !ex) continue;
+    const key = date + '|' + (r.title || '');
+    if (!by.has(key)) by.set(key, {id: uid(), title: (r.title || 'Workout').trim(), date, exercises: [], link: null, source: 'hevy-csv'});
+    const w = by.get(key); let e = w.exercises[w.exercises.length - 1];
+    if (!e || e.name !== ex || e.sup !== (r.superset_id || '')) { e = w.exercises.find(x => x.name === ex && x.sup === (r.superset_id || '') && x === w.exercises[w.exercises.length - 1]) || null; if (!e) { e = {name: ex, sets: [], sup: r.superset_id || ''}; w.exercises.push(e); } }
+    let kg = r.weight_kg !== undefined ? num(r.weight_kg || '0') : r2(num(r.weight_lbs || '0') * 0.4536); const reps = +(r.reps || 0);
+    if (!(reps > 0) && !(kg > 0)) continue; // cardio / timed sets have no weight × reps
+    e.sets.push({w: kg || 0, r: reps || 0, warm: /warm/i.test(r.set_type || '')});
+  }
+  return [...by.values()].map(w => ({...w, exercises: w.exercises.filter(e => e.sets.length).map(({sup, ...e}) => e)})).filter(w => w.exercises.length).sort((a, b) => a.date < b.date ? -1 : 1);
+}
 function parseHevy(text) {
+  const head = (text.replace(/^\uFEFF/, '').split('\n', 1)[0] || '').toLowerCase();
+  if (head.includes('exercise_title') && head.includes('start_time')) return parseHevyCSV(text);
   const out = [];
   const all = text.replace(/\r/g, '').replace(/[  ]/g, ' ').split('\n').map(l => l.trim()).filter(Boolean);
   const isLink = l => /^https?:\/\//i.test(l) || /^@hevy/i.test(l);
@@ -1219,11 +1236,11 @@ function impStatus() {
 V.gym_import = () => {
   const n = (UI.importPreview || []).length;
   return `<div class="grid g2"><div class="card"><h3>Import from Hevy</h3>
-    <div class="row wrap" style="margin-bottom:10px"><button class="btn pri" onclick="A.hevyPaste()">Paste from clipboard</button><label class="btn ghost">Load .txt<input type="file" accept=".txt,text/plain" hidden onchange="A.hevyFile(this)"></label></div>
+    <div class="row wrap" style="margin-bottom:10px"><button class="btn pri" onclick="A.hevyPaste()">Paste from clipboard</button><label class="btn ghost">Load file (.txt / .csv)<input type="file" accept=".txt,.csv,text/plain,text/csv,text/comma-separated-values" hidden onchange="A.hevyFile(this)"></label></div>
     <textarea id="hevyText" rows="6" placeholder="…or paste / type the workout text here" oninput="clearTimeout(window._imp);window._imp=setTimeout(()=>importLive(this.value),200)">${esc(UI.hevyDraft || '')}</textarea>
     <div class="row mt"><button class="btn ghost" onclick="UI.hevyDraft='';UI.importPreview=null;render()">Clear</button><span class="sp"></span><button class="btn pri" id="impSave" onclick="A.hevySave()" ${n ? '' : 'disabled'}>${n ? `Save ${n} workout${n === 1 ? '' : 's'}` : 'Save'}</button></div>
     <div id="impStatus" class="small mt">${impStatus()}</div>
-    <div class="small muted mt" style="line-height:1.8"><b class="acc">How:</b> in Hevy open the workout → <b>Share</b> → copy the workout <b>as text</b> → come back here → <b>Paste from clipboard</b> → <b>Save</b>. Several workouts at once are fine; importing the same workout again just updates it.</div></div>
+    <div class="small muted mt" style="line-height:1.8"><b class="acc">All your history:</b> in Hevy → Profile → ⚙ Settings → <b>Export &amp; import data</b> → <b>Export workouts</b> → save the CSV → here: <b>Load file</b> (or paste its contents) → <b>Save</b>. Workouts already in Oracle are updated, not duplicated.<br><b class="acc">One workout:</b> in Hevy open the workout → <b>Share</b> → copy the workout <b>as text</b> → come back here → <b>Paste from clipboard</b> → <b>Save</b>. Several workouts at once are fine; importing the same workout again just updates it.</div></div>
     <div class="card"><h3>Preview</h3><div id="impPv">${importPreviewHTML()}</div></div></div>`;
 };
 
@@ -1719,6 +1736,7 @@ async function tourEnd() {
 
 // ---------------- what's new (shown once on each device after an update)
 const CHANGELOG = [
+  {v: '2.9.2', items: ['Gym → Import now reads Hevy\'s CSV export too (Settings → Export & import data → Export workouts) — load the file or paste it; workouts already in Oracle are updated, not duplicated']},
   {v: '2.9.1', items: ['Transactions: browse any previous pay period with ‹ › or the period list (Pay period filter)']},
   {v: '2.9.0', items: ['Import your Letterboxd and Goodreads history, watchlist and to-read (Records → Media log → Import)', 'Each title once, with every rewatch / reread inside it — open it to see them all, “+ Watched again” to add one', 'Half-star ratings', 'Past watches and reads fill the calendar']},
   {v: '2.8.0', items: ['+ Income: log money from other sources — into this month\'s Wants / Needs / split, or straight to savings', 'Income shows in Transactions and the calendar, never as spending', 'Tasks can be edited from anywhere: tap one in Records, Today or the calendar']},
