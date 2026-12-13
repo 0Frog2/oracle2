@@ -61,7 +61,7 @@ function parseDateWord(w) {
 }
 
 // ------------------------------------------------------------------ data, storage & sync
-const APP_VERSION = '2.9.2', DATA_VERSION = 2;
+const APP_VERSION = '2.10.0', DATA_VERSION = 2;
 const COLLS = ['lifeGoals', 'wishlist', 'people', 'tasks', 'paychecks', 'transactions', 'savingsMoves', 'recurring', 'goals', 'workouts', 'body', 'focus', 'media', 'assets', 'gifts', 'income'];
 let D = null, saveTimer = null, SNAP = {}, SYNC = null, NOTIFIED = {};
 const UI = {view: 'today', moneyTab: 'overview', gymTab: 'overview', recTab: 'people', calMonth: TODAY.slice(0, 7), calSel: TODAY, gymEx: null, txFilter: 'period', search: '', importPreview: null, sync: {state: 'off', msg: ''}};
@@ -255,6 +255,7 @@ function applyTheme() {
   st.setProperty('--accent', acc); st.setProperty('--accent-dim', darken(acc, .42));
   st.setProperty('--bg', bg[1]); st.setProperty('--panel', bg[2]); st.setProperty('--panel2', bg[3]); st.setProperty('--navbg', bg[4]);
   st.setProperty('--zoom', t.zoom || 1);
+  document.body.classList.toggle('skin-i3', t.skin === 'i3');
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = bg[1];
   const hb = $('#hideBtn'); if (hb) { hb.classList.toggle('on', HIDE); hb.title = HIDE ? 'Show amounts' : 'Hide amounts'; hb.innerHTML = HIDE ? EYE_OFF : EYE; }
   const lb = $('#lockBtn'); if (lb) lb.style.display = PREFS.lock ? '' : 'none';
@@ -1529,6 +1530,7 @@ V.settings = () => {
   return `<div class="secnav">${secs.map(([k, l]) => `<a onclick="document.getElementById('sec-${k}').scrollIntoView({behavior:'smooth',block:'start'})">${l}</a>`).join('')}</div>
   <div class="grid g2">
   <div class="card" id="sec-look"><h3>Appearance <span class="act faint small" style="text-transform:none;letter-spacing:0">this device only</span></h3>
+    <div class="qk">Style</div><div style="margin:6px 0 14px"><span class="seg"><button class="${t.skin !== 'i3' ? 'on' : ''}" onclick="setTheme('skin','');tick()">Normal</button><button class="${t.skin === 'i3' ? 'on' : ''}" onclick="setTheme('skin','i3');tick()">Focus</button></span><div class="small faint" style="margin-top:4px">Focus: a cleaner look with fewer distractions — flat panels with title bars, no animations or gradients, and a simple status bar with numbered sections. Same colours.</div></div>
     <div class="qk">Accent colour</div><div class="swatches">${ACCENTS.map(([n, c]) => `<button class="swatch ${(t.accent || '#6fd6c0') === c ? 'on' : ''}" style="background:${c}" title="${n}" onclick="setTheme('accent','${c}')"></button>`).join('')}
       <label class="swatch custom" title="Pick any colour" style="background:${t.accent && !ACCENTS.some(a => a[1] === t.accent) ? t.accent : 'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)'}"><input type="color" value="${t.accent || '#6fd6c0'}" onchange="setTheme('accent',this.value)"></label></div>
     <div class="qk" style="margin-top:14px">Background</div><div class="row wrap" style="gap:6px;margin-top:6px">${BGS.map(b => `<button class="bgchip ${(t.bg || 'Midnight') === b[0] ? 'on' : ''}" style="background:${b[2]}" onclick="setTheme('bg','${b[0]}')"><i style="background:${b[1]}"></i>${b[0]}</button>`).join('')}</div>
@@ -1646,6 +1648,7 @@ const HELP = [
     <ul><li>When you change the amount of a bill, the old and new price are kept — ▲/▼ shows it in the list and the edit window shows the history.</li>
     <li>Once a year each subscription comes back in <b>Subscription check-up</b> (Money → Bills & subscriptions) with its yearly cost: <b>Keep</b> or <b>Cancel</b>. Cancelled ones stop counting and show how much you save; <i>undo</i> brings them back.</li></ul>`],
   ['Look, privacy & app lock', `<p><b>Settings → Appearance</b> (this device only): accent colour (8 presets or any colour), background (Midnight, Pure black, Graphite, Deep navy) and text size.</p>
+    <p><b>Style</b>: <i>Normal</i> or <i>Focus</i>. Focus is a cleaner version with fewer distractions, inspired by the i3 window manager: no animations, gradients or blinking cursor; every panel is a flat window with a title bar (the one you point at or touch lights up in your accent colour), panels sit close together, and the menu becomes a status bar with numbered sections (along the bottom on PC). The number keys <kbd>1</kbd>–<kbd>8</kbd> still switch sections. Switch back to Normal any time.</p>
     <p><b>Hide amounts</b>: the eye button at the top swaps every amount for €•••• — handy in public. <i>Hide amounts every time the app opens</i> makes it the default.</p>
     <p><b>App lock</b> is optional and per device: Settings → Privacy & lock → <b>Set PIN</b> (4–8 digits). Choose when it locks again after you leave the app (immediately to 1 hour); the lock button at the top locks it right away. On phones you can also turn on <b>fingerprint / face</b> — the PIN still works. On a computer it's PIN only.</p>
     <p>After 5 wrong tries you have to wait. <b>Forgot PIN?</b> — with sync on, enter your sync passphrase to remove it; without sync the only way is to erase this device's data (restore from sync or a backup afterwards). The lock keeps people out of the app; it doesn't encrypt the device.</p>`],
@@ -1736,6 +1739,7 @@ async function tourEnd() {
 
 // ---------------- what's new (shown once on each device after an update)
 const CHANGELOG = [
+  {v: '2.10.0', items: ['New style: Focus — a cleaner, distraction-free look: no animations or gradients, flat panels with title bars and a simple status bar (Settings → Appearance → Style; the usual look is now called Normal)']},
   {v: '2.9.2', items: ['Gym → Import now reads Hevy\'s CSV export too (Settings → Export & import data → Export workouts) — load the file or paste it; workouts already in Oracle are updated, not duplicated']},
   {v: '2.9.1', items: ['Transactions: browse any previous pay period with ‹ › or the period list (Pay period filter)']},
   {v: '2.9.0', items: ['Import your Letterboxd and Goodreads history, watchlist and to-read (Records → Media log → Import)', 'Each title once, with every rewatch / reread inside it — open it to see them all, “+ Watched again” to add one', 'Half-star ratings', 'Past watches and reads fill the calendar']},
@@ -2445,7 +2449,7 @@ const CRUMB = {today: 'TODAY', money: 'MONEY', gym: 'GYM', goals: 'GOALS', recor
 function render() {
   document.querySelectorAll('[data-view]').forEach(a => a.classList.toggle('on', a.dataset.view === UI.view));
   const sub = UI.view === 'money' ? ' // ' + ({tx: 'TRANSACTIONS', wish: 'WISHLIST', networth: 'NET WORTH'}[UI.moneyTab] || UI.moneyTab.toUpperCase()) : UI.view === 'gym' ? ' // ' + (UI.gymTab === 'progress' ? 'EXERCISES' : UI.gymTab.toUpperCase()) : UI.view === 'goals' && UI.goalsTab === 'focus' ? ' // FOCUS' : UI.view === 'records' ? ' // ' + {people: 'PEOPLE', tasks: 'TASKS', media: 'MEDIA', gifts: 'GIFTS'}[UI.recTab] : '';
-  $('#crumb').textContent = `> DECODING // ${CRUMB[UI.view]}${sub}`;
+  $('#crumb').textContent = isFocus() ? `${CRUMB[UI.view]}${sub}`.toLowerCase() : `> DECODING // ${CRUMB[UI.view]}${sub}`;
   const sc = $('#view').scrollTop; $('#view').innerHTML = V[UI.view](); $('#view').scrollTop = sc;
   if (UI.view === 'settings') renderBioRow();
   const p = currentPeriod(), segs = 22, done = p ? Math.round(Math.min(1, (diff(p.start, TODAY) + 1) / (diff(p.start, p.end) + 1)) * segs) : 0;
@@ -2454,7 +2458,8 @@ function render() {
   showSaveState();
 }
 function go(view) { UI.view = view; render(); $('#view').scrollTop = 0; }
-function tick() { const d = new Date(); $('#clock').textContent = `TX ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
+const isFocus = () => (PREFS.theme || {}).skin === 'i3';
+function tick() { const d = new Date(); $('#clock').textContent = isFocus() ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `TX ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
 document.querySelectorAll('[data-view]').forEach(a => a.onclick = () => go(a.dataset.view));
 $('#quickBtn').onclick = quickAdd; $('#fab').onclick = quickAdd;
 $('#modal').onclick = e => { if (e.target.id === 'modal' && !e.target.querySelector('.tour')) closeModal(); };

@@ -297,3 +297,79 @@ nav a .ico{display:none}
 @media (max-width:760px){.ring{width:190px;height:190px}.ring>div{width:168px;height:168px}.fclock{font-size:38px}.trc{width:22px;height:22px}}
 
 .txr.corr .txt>span:first-child{color:var(--muted);font-style:italic}tr.corr td:nth-child(2){font-style:italic;color:var(--muted)}
+
+/* ===================== Focus style (internal name skin-i3) — same colours, flat tiles, title bars, i3bar; no motion ===================== */
+.skin-i3 *,.skin-i3 *::before,.skin-i3 *::after{animation:none!important;transition:none!important}
+.skin-i3 .crumb::after{display:none}
+.skin-i3 .crumb{text-transform:none;letter-spacing:.02em}
+.skin-i3 .stat.hero,.skin-i3 .briefing,.skin-i3 .cd.sel,.skin-i3 .quick:hover{background-image:none}
+.skin-i3 .modal,.skin-i3 #nav{backdrop-filter:none}
+.skin-i3{--i3bar:26px}
+.skin-i3 .card,.skin-i3 .btn,.skin-i3 input,.skin-i3 select,.skin-i3 textarea,.skin-i3 .seg,.skin-i3 .tag,.skin-i3 .modal-box,.skin-i3 .wd,.skin-i3 .kv>div,.skin-i3 .cd,.skin-i3 .tip,
+.skin-i3 .toast,.skin-i3 .updbar,.skin-i3 .qcat,.skin-i3 .hdrbtn,.skin-i3 .topbtn,.skin-i3 nav a,.skin-i3 .quick,.skin-i3 .meter,.skin-i3 .meter i,.skin-i3 kbd,.skin-i3 .bgchip,
+.skin-i3 .secnav a,.skin-i3 .pk,.skin-i3 .fab,.skin-i3 .trc,.skin-i3 code,.skin-i3 ::-webkit-scrollbar-thumb,.skin-i3 #tourSpot{border-radius:0!important}
+.skin-i3 .grid{gap:6px}.skin-i3 .mt{margin-top:6px}
+.skin-i3 #view{padding:6px}
+/* every card is a window: the first heading is its title bar; the hovered / touched one is "focused" */
+.skin-i3 .card{padding:0 10px 10px;border-color:var(--line2);box-shadow:none}
+.skin-i3 .card>h3:first-child,.skin-i3 .card.stat>.lbl:first-child{margin:0 -10px 10px;padding:3px 8px;min-height:22px;background:var(--panel2);border-bottom:1px solid var(--line2);color:var(--muted);font-size:11px;letter-spacing:.04em;text-transform:lowercase}
+.skin-i3 .card>h3:first-child .act{font-size:11px}
+.skin-i3 .card:hover,.skin-i3 .card:focus-within{border-color:var(--accent)}
+.skin-i3 .card:hover>h3:first-child,.skin-i3 .card:focus-within>h3:first-child,.skin-i3 .card.stat:hover>.lbl:first-child{background:var(--accent-dim);color:var(--text);border-bottom-color:var(--accent)}
+.skin-i3 .card:not(:has(>h3:first-child)):not(:has(>.lbl:first-child)){padding-top:10px}
+.skin-i3 .stat .val{font-size:24px;margin:2px 0}
+.skin-i3 .stat.hero{background:var(--panel);border-color:var(--accent-dim)}
+.skin-i3 .briefing{background:var(--panel)}
+/* tabs look like an i3 tabbed container */
+.skin-i3 .tabs{gap:0;margin-bottom:6px;border:1px solid var(--line2);border-bottom:0;flex-wrap:nowrap;overflow-x:auto}
+.skin-i3 .tabs a{flex:1;text-align:center;padding:3px 10px;margin:0;border:0;border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);background:var(--panel2);font-size:11px;white-space:nowrap}
+.skin-i3 .tabs a:last-child{border-right:0}
+.skin-i3 .tabs a.on{background:var(--accent-dim);color:var(--text);border-bottom-color:var(--accent)}
+/* flat controls */
+.skin-i3 .btn{padding:4px 10px;background:var(--panel2)}
+.skin-i3 .btn.pri{background:var(--accent-dim);color:var(--text);border-color:var(--accent)}
+.skin-i3 .btn:hover{border-color:var(--accent)}
+.skin-i3 .seg button.on{background:var(--accent-dim);color:var(--text)}
+.skin-i3 input,.skin-i3 select,.skin-i3 textarea{background:var(--bg);padding:5px 8px}
+.skin-i3 .meter{height:4px;gap:1px}
+/* header = a thin status line */
+.skin-i3 #top{padding:4px 8px;min-height:0}
+.skin-i3 .crumb{font-size:11px}.skin-i3 .crumb::after{width:6px;height:11px}
+.skin-i3 .segs{display:none}
+.skin-i3 #clock{font-size:11px}
+.skin-i3 .hdrbtn,.skin-i3 .topbtn{width:26px;height:26px;font-size:13px}
+/* floating windows: modals, toasts (dunst-style), update bar */
+.skin-i3 .modal{backdrop-filter:none;background:rgba(0,0,0,.55)}
+.skin-i3 .modal-box{border:1px solid var(--accent);box-shadow:none;padding:0 14px 14px}
+.skin-i3 .modal-box>h2:first-child{margin:0 -14px 12px;padding:4px 10px;background:var(--accent-dim);color:var(--text);font-size:12px;font-weight:500;letter-spacing:.04em;border-bottom:1px solid var(--accent)}
+.skin-i3 .toast{background:var(--panel2);border-color:var(--accent);padding:6px 10px;font-size:12px}
+.skin-i3 .updbar{background:var(--panel2)}
+.skin-i3 .lockbox .pinpad{row-gap:8px}.skin-i3 .pk{background:var(--panel2)}
+.skin-i3 .fab{width:42px;height:42px;font-size:22px;background:var(--accent-dim);color:var(--text);border:1px solid var(--accent)}
+.skin-i3 .ring{border-radius:50%}
+/* PC: the side menu becomes an i3bar along the bottom — workspaces left, status right */
+@media (min-width:761px){
+  .skin-i3 #nav{position:fixed;left:0;right:0;bottom:0;z-index:30;width:auto;height:var(--i3bar);flex-direction:row;align-items:stretch;padding:0;gap:0;border-right:0;border-top:1px solid var(--line2);background:var(--navbg,#0a0a0c)}
+  .skin-i3 main{padding-bottom:var(--i3bar)}
+  .skin-i3 .brand{font-size:11px;padding:0 10px;gap:6px;border-right:1px solid var(--line2)}.skin-i3 .brand svg{width:14px;height:14px}
+  .skin-i3 nav{flex-direction:row;margin:0;gap:0}
+  .skin-i3 nav a{padding:0 10px;gap:4px;align-items:center;border-right:1px solid var(--line2);font-size:11px;box-shadow:none}
+  .skin-i3 nav a i{color:var(--muted);font-style:normal}.skin-i3 nav a i::after{content:":"}
+  .skin-i3 nav a .ico{display:none}.skin-i3 nav a .lb{text-transform:lowercase}
+  .skin-i3 nav a.on{background:var(--accent-dim);color:var(--text);box-shadow:none}.skin-i3 nav a.on i{color:var(--text)}
+  .skin-i3 nav a:hover{background:var(--panel2)}
+  .skin-i3 .quick{margin:0 0 0 auto;padding:0 10px;border:0;border-left:1px solid var(--line2);font-size:11px;align-items:center;gap:8px}
+  .skin-i3 .navfoot{display:flex;align-items:center;padding:0 10px;border-left:1px solid var(--line2);font-size:11px}
+  .skin-i3 .toast{bottom:calc(var(--i3bar) + 8px);right:8px}
+}
+/* phone: the bottom menu is a compact i3bar with numbered workspaces */
+@media (max-width:760px){
+  .skin-i3 #nav{padding:0 0 env(safe-area-inset-bottom);gap:0;border-top:1px solid var(--line2)}
+  .skin-i3 nav a{padding:5px 0 4px;gap:0;border-right:1px solid var(--line2);font-size:10px}
+  .skin-i3 nav a:last-of-type{border-right:0}
+  .skin-i3 nav a .ico{font-size:0;color:var(--muted);line-height:1.3}
+  .skin-i3 nav a .ico::before{content:attr(data-n);font-size:12px}
+  .skin-i3 nav a.on{background:var(--accent-dim);color:var(--text)}.skin-i3 nav a.on .ico{color:var(--text)}
+  .skin-i3 .fab{bottom:calc(58px + env(safe-area-inset-bottom));right:8px}
+  .skin-i3 #view{padding:6px 6px 96px}
+}
