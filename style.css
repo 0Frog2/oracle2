@@ -4,7 +4,7 @@
   --accent:#6fd6c0; --accent-dim:#2b5c52;
   --needs:#2fa88d; --wants:#6f8ce6; --savings:#b8892f; --extra:#c46a9c;
   --good:#5fc48a; --warn:#d9a94b; --bad:#e0676b;
-  --mono:"JetBrains Mono","Cascadia Mono","Cascadia Code",Consolas,"DejaVu Sans Mono",monospace;
+  --mono:"JetBrains Mono","Cascadia Mono","Cascadia Code",Consolas,"DejaVu Sans Mono","Liberation Mono","Noto Sans Mono",monospace;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.5 var(--mono);-webkit-font-smoothing:antialiased}

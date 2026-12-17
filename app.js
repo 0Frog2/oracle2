@@ -61,7 +61,7 @@ function parseDateWord(w) {
 }
 
 // ------------------------------------------------------------------ data, storage & sync
-const APP_VERSION = '2.10.0', DATA_VERSION = 2;
+const APP_VERSION = '2.10.1', DATA_VERSION = 2;
 const COLLS = ['lifeGoals', 'wishlist', 'people', 'tasks', 'paychecks', 'transactions', 'savingsMoves', 'recurring', 'goals', 'workouts', 'body', 'focus', 'media', 'assets', 'gifts', 'income'];
 let D = null, saveTimer = null, SNAP = {}, SYNC = null, NOTIFIED = {};
 const UI = {view: 'today', moneyTab: 'overview', gymTab: 'overview', recTab: 'people', calMonth: TODAY.slice(0, 7), calSel: TODAY, gymEx: null, txFilter: 'period', search: '', importPreview: null, sync: {state: 'off', msg: ''}};
@@ -1656,7 +1656,8 @@ const HELP = [
     <p>Installed apps pick up new shortcuts after an update; if they don't show, remove the app and install it again (your data stays — it's stored by the browser, and sync brings it back anyway).</p>`],
   ['Install on phone & computer', `<p><b>Android (Chrome):</b> open the app's address → menu ⋮ → <i>Add to Home screen / Install app</i>.</p>
     <p><b>iPhone (Safari):</b> open the address → Share button → <i>Add to Home Screen</i>. Notifications need iOS 16.4 or newer.</p>
-    <p><b>Windows / Mac / Linux (Edge or Chrome):</b> open the address → the install icon in the address bar (or menu → <i>Apps → Install</i>). In Edge you can also tick <i>Start automatically when I sign in</i> under <code>edge://apps</code>.</p>
+    <p><b>Windows / Mac (Edge or Chrome):</b> open the address → the install icon in the address bar (or menu → <i>Apps → Install</i>). In Edge you can also tick <i>Start automatically when I sign in</i> under <code>edge://apps</code>.</p>
+    <p><b>Linux (Mint, Ubuntu…):</b> use <b>Chromium, Chrome, Brave or Edge</b> — Firefox runs Oracle 2 fine in a tab, but it can't install it as an app. On Mint, Chromium is in the Software Manager. Open the address → the install icon at the right end of the address bar (or menu ⋮ → <i>Cast, save and share → Install page as app</i>). Oracle 2 then appears in your app menu with its own window. To start it when you log in (Xfce): <i>Settings → Session and Startup → Application Autostart → + Add</i> and pick Oracle 2. Notifications use your desktop's normal notification popups.</p>
     <p><b>Updates</b> install themselves: the next time you open the app a banner says <i>Update ready</i>. Your data is never touched by updates.</p>`],
   ['Sync between devices', `<p>Sync keeps phone and computer identical. Your data is <b>encrypted on your device</b> with a passphrase only you know, then stored as a secret gist on your own GitHub account. GitHub only ever sees scrambled data.</p>
     <ol><li>Settings → <b>Set up sync</b> → follow the link to create a GitHub token (only the "gist" permission, no expiration).</li><li>Choose a passphrase. Use the <b>same token and passphrase on every device</b>.</li><li>Done — it syncs when you open the app, a few seconds after each change, and every few minutes.</li></ol>
@@ -1739,6 +1740,7 @@ async function tourEnd() {
 
 // ---------------- what's new (shown once on each device after an update)
 const CHANGELOG = [
+  {v: '2.10.1', items: ['Linux: install steps for Mint / Ubuntu in Help, extra font fallbacks for other distributions']},
   {v: '2.10.0', items: ['New style: Focus — a cleaner, distraction-free look: no animations or gradients, flat panels with title bars and a simple status bar (Settings → Appearance → Style; the usual look is now called Normal)']},
   {v: '2.9.2', items: ['Gym → Import now reads Hevy\'s CSV export too (Settings → Export & import data → Export workouts) — load the file or paste it; workouts already in Oracle are updated, not duplicated']},
   {v: '2.9.1', items: ['Transactions: browse any previous pay period with ‹ › or the period list (Pay period filter)']},
