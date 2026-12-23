@@ -6,7 +6,14 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const sum = (a, f = x => x) => a.reduce((s, x) => s + (+f(x) || 0), 0);
-const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
+const num = v => {
+  let s = String(v ?? '').replace(/[\s\u00a0\u202f€$£'’]/g, ''); if (!s) return 0;
+  const lc = s.lastIndexOf(','), ld = s.lastIndexOf('.');
+  if (lc > -1 && ld > -1) s = lc > ld ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');   // both: the last one is the decimal mark
+  else if (lc > -1) s = (s.match(/,/g).length > 1) ? s.replace(/,/g, '') : s.replace(',', '.');       // 1 comma = decimal, several = thousands
+  else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, '');                                // 2.200.000 = thousands
+  const n = parseFloat(s); return isNaN(n) ? 0 : n;
+};
 const r2 = n => Math.round(n * 100) / 100;
 const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -61,7 +68,7 @@ function parseDateWord(w) {
 }
 
 // ------------------------------------------------------------------ data, storage & sync
-const APP_VERSION = '2.10.1', DATA_VERSION = 2;
+const APP_VERSION = '2.10.2', DATA_VERSION = 2;
 const COLLS = ['lifeGoals', 'wishlist', 'people', 'tasks', 'paychecks', 'transactions', 'savingsMoves', 'recurring', 'goals', 'workouts', 'body', 'focus', 'media', 'assets', 'gifts', 'income'];
 let D = null, saveTimer = null, SNAP = {}, SYNC = null, NOTIFIED = {};
 const UI = {view: 'today', moneyTab: 'overview', gymTab: 'overview', recTab: 'people', calMonth: TODAY.slice(0, 7), calSel: TODAY, gymEx: null, txFilter: 'period', search: '', importPreview: null, sync: {state: 'off', msg: ''}};
@@ -667,7 +674,7 @@ function recvFields(g = {}) {
     <label class="f">Date<input type="date" id="rg_d" value="${g.date || TODAY}"></label>
     <label class="f">Occasion (optional)<select id="rg_o"><option value="">—</option>${OCCASIONS.map(([k, l]) => `<option value="${k}" ${g.occasion === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="f">What<input id="rg_i" value="${esc(g.item || '')}" placeholder="the gift"></label>
-    <label class="f">Worth about (€, optional)<input type="number" inputmode="decimal" step="0.01" id="rg_w" value="${g.worth || ''}"></label>`;
+    <label class="f">Worth about (€, optional)<input type="text" inputmode="decimal" autocomplete="off" id="rg_w" value="${g.worth || ''}"></label>`;
 }
 function recvRead() {
   const g = {personId: val('rg_p'), who: val('rg_p') ? '' : val('rg_who'), date: val('rg_d') || TODAY, occasion: val('rg_o'), item: val('rg_i'), worth: val('rg_w') === '' ? null : r2(num(val('rg_w')))};
@@ -1550,7 +1557,7 @@ V.settings = () => {
       <select onchange="A.catEdit(${i},'bucket',this.value)">${['needs', 'wants', 'savings'].map(b => `<option ${c.bucket === b ? 'selected' : ''}>${b}</option>`).join('')}</select><button class="btn sm ghost danger" onclick="A.catDel(${i})">×</button></div>`).join('')}</div></div>
   <div class="card" id="sec-remind"><h3>Reminders & calendar</h3><div class="formgrid">
     <label class="f">Remind me this many days ahead (min 7)<input type="number" inputmode="numeric" min="7" id="st_rem" value="${s.reminderDays}"></label>
-    <label class="f">Savings you already have (€)<input type="number" inputmode="decimal" step="0.01" id="st_sav" value="${s.startingSavings}"></label>
+    <label class="f">Savings you already have (€)<input type="text" inputmode="decimal" autocomplete="off" id="st_sav" value="${s.startingSavings}"></label>
     <label class="f">Goal weight min (kg, optional)<input type="number" inputmode="decimal" step="0.5" id="st_gmin" value="${s.gymGoal.weightMin || ''}"></label>
     <label class="f">Goal weight max (kg, optional)<input type="number" inputmode="decimal" step="0.5" id="st_gmax" value="${s.gymGoal.weightMax || ''}"></label></div>
     <div class="row mt"><span class="sp"></span><button class="btn pri" onclick="A.generalSave()">Save</button></div>
@@ -1740,6 +1747,7 @@ async function tourEnd() {
 
 // ---------------- what's new (shown once on each device after an update)
 const CHANGELOG = [
+  {v: '2.10.2', items: ['Amounts can be typed with a comma or a dot (2200,50 or 2200.50) everywhere — they were read as empty before', 'Paycheck: the split always adds up to 100% (Savings / Wants fill the rest) and the amounts update as you type']},
   {v: '2.10.1', items: ['Linux: install steps for Mint / Ubuntu in Help, extra font fallbacks for other distributions']},
   {v: '2.10.0', items: ['New style: Focus — a cleaner, distraction-free look: no animations or gradients, flat panels with title bars and a simple status bar (Settings → Appearance → Style; the usual look is now called Normal)']},
   {v: '2.9.2', items: ['Gym → Import now reads Hevy\'s CSV export too (Settings → Export & import data → Export workouts) — load the file or paste it; workouts already in Oracle are updated, not duplicated']},
@@ -1781,7 +1789,7 @@ const A = {
     const x = id ? D.income.find(i => i.id === id) : {dest: 'pool', to: 'wants', date: TODAY}, sp = D.settings.split;
     const seg = (grp, k, l, on) => `<button class="${on ? 'on' : ''}" data-v="${k}" onclick="this.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('on'));this.classList.add('on');A.incomePrev()">${l}</button>`;
     modal(`<h2>${id ? 'Edit' : 'Add'} income</h2><div class="small muted" style="margin-bottom:10px">Money that came in outside your paycheck — a side job, money gift, refund, something you sold.</div>
-      <div class="formgrid"><label class="f">Amount (€)<input type="number" inputmode="decimal" step="0.01" id="in_a" value="${x.amount || ''}" oninput="A.incomePrev()"></label><label class="f">Date<input type="date" id="in_d" value="${x.date}" oninput="A.incomePrev()"></label>
+      <div class="formgrid"><label class="f">Amount (€)<input type="text" inputmode="decimal" autocomplete="off" id="in_a" value="${x.amount || ''}" oninput="A.incomePrev()"></label><label class="f">Date<input type="date" id="in_d" value="${x.date}" oninput="A.incomePrev()"></label>
       <label class="f full">Short description<input id="in_n" value="${esc(x.note || '')}" placeholder="sold old monitor, freelance, birthday money…"></label>
       <div class="full"><div class="small muted" style="margin-bottom:4px">GOES INTO</div><span class="seg" id="in_dest">${seg('d', 'pool', "This month's pool", x.dest !== 'savings')}${seg('d', 'savings', 'Straight to savings', x.dest === 'savings')}</span></div>
       <div class="full" id="in_tow"><div class="small muted" style="margin-bottom:4px">ADD IT TO</div><span class="seg" id="in_to">${seg('t', 'wants', 'Wants', (x.to || 'wants') === 'wants')}${seg('t', 'needs', 'Needs', x.to === 'needs')}${seg('t', 'split', `Split ${sp.needs}/${sp.wants}/${sp.savings}`, x.to === 'split')}</span></div></div>
@@ -1810,10 +1818,17 @@ const A = {
   incomeDel(id) { const x = D.income.find(i => i.id === id); if (!confirm(`Delete this income (${eur(x.amount)})?`)) return; if (x.moveId) D.savingsMoves = D.savingsMoves.filter(m => m.id !== x.moveId); A.del('income', id); closeModal(); },
   paycheck(prefill) {
     const s = D.settings.split;
-    modal(`<h2>Paycheck</h2><div class="formgrid"><label class="f">Amount received (€)<input type="number" step="0.01" id="pc_amt" value="${prefill || ''}" oninput="A.pcPreview()"></label><label class="f">Date<input type="date" id="pc_date" value="${TODAY}" oninput="A.pcPreview()"></label>
-      ${['needs', 'wants', 'savings'].map(k => `<label class="f">${k.toUpperCase()} %<input type="number" id="pc_${k}" value="${s[k]}" oninput="A.pcPreview()"></label>`).join('')}</div>
+    modal(`<h2>Paycheck</h2><div class="formgrid"><label class="f">Amount received (€)<input type="text" inputmode="decimal" autocomplete="off" id="pc_amt" value="${prefill || ''}" oninput="A.pcPreview()"></label><label class="f">Date<input type="date" id="pc_date" value="${TODAY}" oninput="A.pcPreview()"></label>
+      ${['needs', 'wants', 'savings'].map(k => `<label class="f">${k.toUpperCase()} %<input type="text" inputmode="decimal" autocomplete="off" id="pc_${k}" value="${s[k]}" oninput="A.pcBalance('${k}');A.pcPreview()"></label>`).join('')}</div>
+      <div class="small faint" style="margin-top:4px">Changing Needs or Wants fills Savings with the rest (and changing Savings adjusts Wants), so the split stays at 100%.</div>
       <div id="pc_pv" class="mt"></div><div class="row mt"><span class="sp"></span><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn pri" id="pc_ok" onclick="A.pcApprove()">Approve split</button></div>`);
     A.pcPreview();
+  },
+  pcBalance(k) { // keep the three parts at 100 %: Needs/Wants edits fill Savings, a Savings edit fills Wants
+    const g = x => Math.max(0, Math.min(100, num(val('pc_' + x)))), set = (x, v) => { $('#pc_' + x).value = r2(Math.max(0, v)); };
+    if (val('pc_' + k) === '') return;
+    if (k === 'savings') { const w = 100 - g('needs') - g('savings'); if (w >= 0) set('wants', w); }
+    else { const sv = 100 - g('needs') - g('wants'); if (sv >= 0) set('savings', sv); else if (k === 'needs') set('wants', 100 - g('needs')), set('savings', 0); else set('needs', 100 - g('wants')), set('savings', 0); }
   },
   pcPreview() {
     const amt = num(val('pc_amt')), sp = {needs: num(val('pc_needs')), wants: num(val('pc_wants')), savings: num(val('pc_savings'))}, tot = sp.needs + sp.wants + sp.savings;
@@ -1821,7 +1836,7 @@ const A = {
     $('#pc_ok').disabled = tot !== 100 || amt <= 0;
     $('#pc_pv').innerHTML = `<div class="meter" style="height:10px">${['needs', 'wants', 'savings'].map(k => `<i style="width:${sp[k]}%;background:${PAL[k]}"></i>`).join('')}</div>
       <div class="list mt">${['needs', 'wants', 'savings'].map(k => `<div class="li"><i class="dot" style="background:${PAL[k]}"></i><span class="t">${k[0].toUpperCase() + k.slice(1)}${k === 'savings' ? ' <span class="muted small">→ to savings when you approve</span>' : k === 'needs' ? ' <span class="muted small">bills, food…</span>' : ' <span class="muted small">safe-to-spend money</span>'}</span><span>${eur(amt * sp[k] / 100)}</span></div>`).join('')}</div>
-      <div class="small ${tot === 100 ? 'muted' : 'bad'}">${tot === 100 ? `Covers ${fd(val('pc_date') || TODAY)} until ~${next ? fd(addDays(next, -1)) : ''} (next payday est. ${next ? fdl(next) : ''})` : `Split adds up to ${tot}% — must be 100%`}</div>`;
+      <div class="small ${tot === 100 ? 'muted' : 'bad'}">${tot === 100 ? `Covers ${fd(val('pc_date') || TODAY)} until ~${next ? fd(addDays(next, -1)) : ''} (next payday est. ${next ? fdl(next) : ''})` : `Split adds up to ${r2(tot)}% — ${tot < 100 ? r2(100 - tot) + '% not assigned yet' : r2(tot - 100) + '% too much'} (must be 100%)`}</div>`;
   },
   pcApprove() {
     const amt = r2(num(val('pc_amt'))), date = val('pc_date'), split = {needs: num(val('pc_needs')), wants: num(val('pc_wants')), savings: num(val('pc_savings'))};
@@ -1832,7 +1847,7 @@ const A = {
   },
   expense(id, date) {
     const t = id ? D.transactions.find(x => x.id === id) : {date: date || TODAY, category: 'Food', source: 'salary', amount: ''};
-    modal(`<h2>${id ? 'Edit' : 'New'} expense</h2><div class="formgrid"><label class="f">Amount (€)<input type="number" step="0.01" id="ex_amt" value="${t.amount}"></label><label class="f">Date<input type="date" id="ex_date" value="${t.date}"></label>
+    modal(`<h2>${id ? 'Edit' : 'New'} expense</h2><div class="formgrid"><label class="f">Amount (€)<input type="text" inputmode="decimal" autocomplete="off" id="ex_amt" value="${t.amount}"></label><label class="f">Date<input type="date" id="ex_date" value="${t.date}"></label>
       <label class="f">Category<select id="ex_cat" onchange="$('#ex_b').value=catBucket(this.value)">${catOptions(t.category)}</select></label><label class="f">Bucket<select id="ex_b">${['needs', 'wants', 'savings'].map(b => `<option ${(t.bucket || catBucket(t.category)) === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
       <label class="f full">Note<input id="ex_note" value="${esc(t.note || '')}" placeholder="optional"></label>
       ${D.assets.some(a => a.kind !== 'debt' && !a.closed) ? `<label class="f full">Went into account (net worth, optional)<select id="ex_asset"><option value="">—</option>${D.assets.filter(a => a.kind !== 'debt' && !a.closed).map(a => `<option value="${a.id}" ${t.assetId === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>` : ''}
@@ -1850,7 +1865,7 @@ const A = {
     const r = id ? D.recurring.find(x => x.id === id) : {type: 'bill', day: 1, category: 'Bills', amount: ''};
     modal(`<h2>${id ? 'Edit' : 'New'} bill / subscription</h2><div class="formgrid"><label class="f full">Name<input id="rc_name" value="${esc(r.name || '')}" placeholder="Electricity, Netflix…"></label>
       <label class="f">Type<select id="rc_type" onchange="$('#rc_cat').value=this.value==='subscription'?'Subscriptions':'Bills'"><option value="bill" ${r.type === 'bill' ? 'selected' : ''}>Bill</option><option value="subscription" ${r.type === 'subscription' ? 'selected' : ''}>Subscription</option></select></label>
-      <label class="f">Amount (€) — typical<input type="number" step="0.01" id="rc_amt" value="${r.amount}"></label><label class="f">Billed<select id="rc_freq" onchange="$('#rc_monw').style.display=this.value==='year'?'':'none'"><option value="month" ${r.freq !== 'year' ? 'selected' : ''}>Every month</option><option value="year" ${r.freq === 'year' ? 'selected' : ''}>Once a year</option></select></label>
+      <label class="f">Amount (€) — typical<input type="text" inputmode="decimal" autocomplete="off" id="rc_amt" value="${r.amount}"></label><label class="f">Billed<select id="rc_freq" onchange="$('#rc_monw').style.display=this.value==='year'?'':'none'"><option value="month" ${r.freq !== 'year' ? 'selected' : ''}>Every month</option><option value="year" ${r.freq === 'year' ? 'selected' : ''}>Once a year</option></select></label>
       <label class="f" id="rc_monw" style="${r.freq === 'year' ? '' : 'display:none'}">Month<select id="rc_mon">${MONTH_FULL.map((m, i) => `<option value="${i + 1}" ${(+r.month || +TODAY.slice(5, 7)) === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
       <label class="f">Day of month due<input type="number" min="1" max="31" id="rc_day" value="${r.day}"></label>
       <label class="f">Category<select id="rc_cat">${catOptions(r.category)}</select></label></div>
@@ -1866,7 +1881,7 @@ const A = {
   },
   payBill(rid, ym) {
     const r = D.recurring.find(x => x.id === rid);
-    modal(`<h2>Pay ${esc(r.name)}</h2><div class="formgrid"><label class="f">Amount this time (€)<input type="number" step="0.01" id="pb_amt" value="${r.amount}"></label><label class="f">Paid on<input type="date" id="pb_date" value="${TODAY}"></label></div>
+    modal(`<h2>Pay ${esc(r.name)}</h2><div class="formgrid"><label class="f">Amount this time (€)<input type="text" inputmode="decimal" autocomplete="off" id="pb_amt" value="${r.amount}"></label><label class="f">Paid on<input type="date" id="pb_date" value="${TODAY}"></label></div>
       <div class="small muted mt">Recorded as Needs · paid from salary.</div><div class="row mt"><span class="sp"></span><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="A.payBillSave('${rid}','${ym}')">Mark paid</button></div>`);
   },
   payBillSave(rid, ym) {
@@ -1882,7 +1897,7 @@ const A = {
       ${st.committed ? `<tr><td class="muted">Bills still due this period</td><td class="n">−${eur(st.committed)}</td></tr>` : ''}
       <tr><td class="muted">Wants budget</td><td class="n">${eur(p.raw.wants)}</td></tr><tr><td class="muted">Wants spent</td><td class="n">−${eur(st.spent.wants).replace('−', '')}</td></tr>
       <tr><td><b>Calculated leftover</b></td><td class="n"><b class="${st.leftover < 0 ? 'bad' : 'acc'}">${eur(st.leftover)}</b></td></tr></table>
-      <label class="f mt">Amount to move to savings (€) — correct it if your bank says otherwise<input type="number" inputmode="decimal" step="0.01" min="0" id="lo_amt" value="${est}"></label>
+      <label class="f mt">Amount to move to savings (€) — correct it if your bank says otherwise<input type="text" inputmode="decimal" autocomplete="off" id="lo_amt" value="${est}"></label>
       <div class="small faint mt">Nothing moves until you confirm.${ended ? '' : ' Reviewing early takes this money out of what\'s left to spend this period.'}</div>
       <div class="row wrap mt"><button class="btn ghost" onclick="closeModal()">Later</button><span class="sp"></span><button class="btn" onclick="A.reviewSave('${pcId}',0)">Don't move anything</button><button class="btn pri" onclick="A.reviewSave('${pcId}',1)">Move to savings</button></div>`);
   },
@@ -1895,7 +1910,7 @@ const A = {
     const next = periodsToReview()[0]; if (next) setTimeout(() => A.review(next.pc.id), 400);
   },
   saveMove(kind) {
-    modal(`<h2>${kind === 'withdraw' ? 'Withdraw from' : 'Deposit to'} savings</h2><div class="formgrid"><label class="f">Amount (€)<input type="number" step="0.01" id="sm_amt"></label><label class="f">Date<input type="date" id="sm_date" value="${TODAY}"></label><label class="f full">Note<input id="sm_note"></label></div>
+    modal(`<h2>${kind === 'withdraw' ? 'Withdraw from' : 'Deposit to'} savings</h2><div class="formgrid"><label class="f">Amount (€)<input type="text" inputmode="decimal" autocomplete="off" id="sm_amt"></label><label class="f">Date<input type="date" id="sm_date" value="${TODAY}"></label><label class="f full">Note<input id="sm_note"></label></div>
       <div class="row mt"><span class="sp"></span><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="A.saveMoveSave('${kind}')">Save</button></div>`);
   },
   savCorrect(id) {
@@ -1903,7 +1918,7 @@ const A = {
     modal(`<h2>${m ? 'Edit correction' : 'Correct savings balance'}</h2>
       <div class="small muted" style="margin-bottom:10px;line-height:1.7">Type what your savings really are. The difference is saved as a <b>manual correction</b> — it shows in Transactions but isn't spending, so Needs, Wants and the savings budget stay untouched.</div>
       <div class="formgrid"><label class="f">Oracle says${m ? ' (without this correction)' : ''}<input disabled value="${eur(now)}"></label>
-      <label class="f">Actual balance (€)<input type="number" inputmode="decimal" step="0.01" id="sc_to" value="${r2(now + (m ? m.amount : 0))}" oninput="A.savCorrPrev()" data-base="${now}"></label>
+      <label class="f">Actual balance (€)<input type="text" inputmode="decimal" autocomplete="off" id="sc_to" value="${r2(now + (m ? m.amount : 0))}" oninput="A.savCorrPrev()" data-base="${now}"></label>
       <label class="f">As of<input type="date" id="sc_d" value="${date}" onchange="$('#sc_to').dataset.base=savingsBalance(this.value,'${id || ''}');A.savCorrPrev()"></label>
       <label class="f">Note (optional)<input id="sc_n" value="${esc(m ? m.note || '' : '')}" placeholder="checked bank app"></label></div>
       <div class="mt" id="sc_pv"></div>
@@ -1933,7 +1948,7 @@ const A = {
   wish(id) {
     const w = id ? D.wishlist.find(x => x.id === id) : {bucket: 'wants', price: ''};
     modal(`<h2>${id ? 'Edit' : 'New'} wishlist item</h2><div class="formgrid"><label class="f full">Name<input id="wl_name" value="${esc(w.name || '')}" placeholder="Headphones, winter boots…"></label>
-      <label class="f">Price (€)<input type="number" step="0.01" id="wl_price" value="${w.price}"></label>
+      <label class="f">Price (€)<input type="text" inputmode="decimal" autocomplete="off" id="wl_price" value="${w.price}"></label>
       <div><div class="small muted" style="margin-bottom:4px">TYPE</div><span class="seg" id="wl_b">${['needs', 'wants'].map(b => `<button class="${w.bucket === b ? 'on' : ''}" onclick="this.parentNode.querySelectorAll('button').forEach(x=>x.classList.remove('on'));this.classList.add('on')">${b === 'needs' ? 'Need' : 'Want'}</button>`).join('')}</span></div>
       <label class="f full">Store link<input id="wl_link" value="${esc(w.link || '')}" placeholder="https://…"></label><label class="f full">Note<input id="wl_note" value="${esc(w.note || '')}" placeholder="size, colour, wait for sale…"></label>
       <label class="f">Category when bought<select id="wl_cat">${catOptions(w.category || (w.bucket === 'needs' ? 'Other' : 'Shopping'))}</select></label></div>
@@ -1950,7 +1965,7 @@ const A = {
     const pick = k => `this.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('on'));this.classList.add('on');$('#wb_buy').style.display='${k === 'buy' ? '' : 'none'}';$('#wb_gift').style.display='${k === 'gift' ? '' : 'none'}';$('#wb_go').textContent='${k === 'buy' ? 'Mark bought' : 'Save gift'}';$('#wb_go').dataset.k='${k}';$('#wbTitle').firstChild.textContent='${k === 'buy' ? 'Bought' : 'Received'}: '`;
     modal(`<h2 id="wbTitle"><span>Bought: </span>${esc(w.name)}</h2><div style="margin-bottom:12px"><span class="seg"><button class="on" onclick="${pick('buy')}">Bought it</button><button onclick="${pick('gift')}">❖ Received as a gift</button></span></div>
       <div id="wb_gift" style="display:none"><div class="formgrid">${recvFields({worth: w.price, item: w.name})}</div><div class="small faint mt">No expense is created — Needs, Wants and savings stay as they are.</div></div>
-      <div id="wb_buy"><div class="formgrid"><label class="f">Price paid (€)<input type="number" step="0.01" id="wb_amt" value="${w.price}"></label><label class="f">Date<input type="date" id="wb_date" value="${TODAY}"></label>
+      <div id="wb_buy"><div class="formgrid"><label class="f">Price paid (€)<input type="text" inputmode="decimal" autocomplete="off" id="wb_amt" value="${w.price}"></label><label class="f">Date<input type="date" id="wb_date" value="${TODAY}"></label>
       <label class="f">Budget<select id="wb_b"><option value="needs" ${w.bucket === 'needs' ? 'selected' : ''}>needs</option><option value="wants" ${w.bucket === 'wants' ? 'selected' : ''}>wants</option></select></label><label class="f">Category<select id="wb_cat">${catOptions(w.category || 'Shopping')}</select></label>
       <div class="full"><div class="small muted" style="margin-bottom:4px">PAID FROM</div><span class="seg" id="wb_src">${['salary', 'savings'].map(s => `<button class="${s === 'salary' ? 'on' : ''}" onclick="this.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('on'));this.classList.add('on')">${s === 'salary' ? 'This month\'s salary' : 'Savings'}</button>`).join('')}</span></div></div></div>
       <label class="li small" style="cursor:pointer;margin-top:10px"><input type="checkbox" id="wb_media" onchange="$('#wb_mk').style.display=this.checked?'':'none'"><span class="t">Add to media log (book, game, film…)</span><select id="wb_mk" style="display:none">${MEDIA_KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
@@ -2080,7 +2095,7 @@ const A = {
       <label class="f">Occasion<select id="gf_o" onchange="A.giftAuto()">${OCCASIONS.map(([k, l]) => `<option value="${k}" ${g.occasion === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="f" id="gf_tw" style="${g.occasion === 'other' || g.occasion === 'wedding' || g.occasion === 'anniversary' ? '' : 'display:none'}">Event name<input id="gf_t" value="${esc(g.title || '')}" placeholder="housewarming, graduation…"></label>
       <label class="f">Date<input type="date" id="gf_d" value="${g.date || occasionDate(g.occasion, p) || ''}"></label>
-      <label class="f">Budget (€)<input type="number" inputmode="decimal" step="0.01" id="gf_b" value="${g.budget || ''}" placeholder="0.00"></label>
+      <label class="f">Budget (€)<input type="text" inputmode="decimal" autocomplete="off" id="gf_b" value="${g.budget || ''}" placeholder="0.00"></label>
       <label class="f full">Gift idea<input id="gf_i" value="${esc(g.idea || '')}" placeholder="what you'll get"></label></div>
       <div class="small faint mt">The budget is set aside from Wants in the pay period of this date until you mark it bought.</div>
       ${g.status === 'bought' ? `<div class="small mt">Bought ${fd(g.boughtAt)} for <b>${eur(+g.paid || 0)}</b> · <a class="acc" style="cursor:pointer" onclick="A.giftUnbuy('${id}')">undo</a></div>` : ''}
@@ -2108,7 +2123,7 @@ const A = {
   giftDel(id) { const g = D.gifts.find(x => x.id === id); if (!confirm(g.txId ? 'Delete this gift? Its expense stays in your transactions.' : 'Delete this gift plan?')) return; A.del('gifts', id); closeModal(); },
   giftBuy(id) {
     const g = D.gifts.find(x => x.id === id);
-    modal(`<h2>Bought: ${esc(giftTitle(g))}</h2><div class="formgrid"><label class="f">Paid (€)<input type="number" inputmode="decimal" step="0.01" id="gb_amt" value="${g.budget || ''}"></label><label class="f">Date<input type="date" id="gb_d" value="${TODAY}"></label>
+    modal(`<h2>Bought: ${esc(giftTitle(g))}</h2><div class="formgrid"><label class="f">Paid (€)<input type="text" inputmode="decimal" autocomplete="off" id="gb_amt" value="${g.budget || ''}"></label><label class="f">Date<input type="date" id="gb_d" value="${TODAY}"></label>
       <label class="f full">What did you get<input id="gb_i" value="${esc(g.idea || '')}"></label>
       <div class="full"><div class="small muted" style="margin-bottom:4px">PAID FROM</div><span class="seg" id="gb_src"><button class="on" onclick="this.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('on'));this.classList.add('on')">Salary (Wants)</button><button onclick="this.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('on'));this.classList.add('on')">Savings</button></span></div></div>
       <div class="row mt"><span class="sp"></span><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="A.giftBuySave('${id}')">Save</button></div>`);
@@ -2194,7 +2209,7 @@ const A = {
     const a = id ? D.assets.find(x => x.id === id) : {kind: 'bank', values: []}, hist = (a.values || []).slice().sort((x, y) => x.date < y.date ? 1 : -1);
     modal(`<h2>${id ? 'Edit' : 'New'} account</h2><div class="formgrid"><label class="f full">Name<input id="as_n" value="${esc(a.name || '')}" placeholder="Revolut, Trading 212 ETFs, car loan…"></label>
       <label class="f">Kind<select id="as_k">${ASSET_KINDS.map(([k, l]) => `<option value="${k}" ${a.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="f">${id ? 'Value today' : 'Current value'} (€)<input type="number" inputmode="decimal" step="0.01" id="as_v" value="${id ? '' : ''}" placeholder="${id ? eur(assetVal(a)).replace('€', '') : '0.00'}"></label>
+      <label class="f">${id ? 'Value today' : 'Current value'} (€)<input type="text" inputmode="decimal" autocomplete="off" id="as_v" value="${id ? '' : ''}" placeholder="${id ? eur(assetVal(a)).replace('€', '') : '0.00'}"></label>
       <label class="f full">Note<input id="as_note" value="${esc(a.note || '')}"></label></div>
       ${hist.length ? `<div class="qk mt">History</div><div class="list" style="max-height:160px;overflow:auto">${hist.map(v => `<div class="li small"><span class="muted" style="width:96px">${fd(v.date)} ${v.date.slice(0, 4)}</span><span class="t">${eur(+v.value)}</span><button class="btn sm ghost danger" onclick="A.assetValDel('${a.id}','${v.date}')">×</button></div>`).join('')}</div>` : ''}
       <div class="row mt">${id ? `<button class="btn ghost danger" onclick="if(confirm('Delete this account and its history?')){A.del('assets','${id}');closeModal()}">Delete</button>` : ''}<span class="sp"></span><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="A.assetSave('${id || ''}')">Save</button></div>`);
@@ -2208,7 +2223,7 @@ const A = {
   assetValDel(id, d) { const a = D.assets.find(x => x.id === id); a.values = a.values.filter(v => v.date !== d); save(); A.asset(id); },
   assetUpdate() {
     const as = D.assets.filter(a => !a.closed); if (!as.length) return A.asset();
-    modal(`<h2>Update values · ${fd(TODAY)}</h2><div class="small muted" style="margin-bottom:10px">Type today's balance. Leave empty to keep the last value.</div><div class="formgrid">${as.map(a => `<label class="f">${esc(a.name)}${a.kind === 'debt' ? ' (owed)' : ''}<input type="number" inputmode="decimal" step="0.01" data-aid="${a.id}" placeholder="${eur(assetVal(a)).replace('€', '')}"></label>`).join('')}</div>
+    modal(`<h2>Update values · ${fd(TODAY)}</h2><div class="small muted" style="margin-bottom:10px">Type today's balance. Leave empty to keep the last value.</div><div class="formgrid">${as.map(a => `<label class="f">${esc(a.name)}${a.kind === 'debt' ? ' (owed)' : ''}<input type="text" inputmode="decimal" autocomplete="off" data-aid="${a.id}" placeholder="${eur(assetVal(a)).replace('€', '')}"></label>`).join('')}</div>
       <div class="row mt"><span class="sp"></span><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="A.assetUpdateSave()">Save</button></div>`);
   },
   assetUpdateSave() {
