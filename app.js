@@ -68,8 +68,8 @@ function parseDateWord(w) {
 }
 
 // ------------------------------------------------------------------ data, storage & sync
-const APP_VERSION = '2.10.2', DATA_VERSION = 2;
-const COLLS = ['lifeGoals', 'wishlist', 'people', 'tasks', 'paychecks', 'transactions', 'savingsMoves', 'recurring', 'goals', 'workouts', 'body', 'focus', 'media', 'assets', 'gifts', 'income'];
+const APP_VERSION = '2.11.0', DATA_VERSION = 2;
+const COLLS = ['lifeGoals', 'wishlist', 'people', 'tasks', 'paychecks', 'transactions', 'savingsMoves', 'recurring', 'goals', 'workouts', 'body', 'focus', 'media', 'assets', 'gifts', 'income', 'notes'];
 let D = null, saveTimer = null, SNAP = {}, SYNC = null, NOTIFIED = {};
 const UI = {view: 'today', moneyTab: 'overview', gymTab: 'overview', recTab: 'people', calMonth: TODAY.slice(0, 7), calSel: TODAY, gymEx: null, txFilter: 'period', search: '', importPreview: null, sync: {state: 'off', msg: ''}};
 
@@ -92,7 +92,7 @@ const store = {
 function defaults() {
   return {version: DATA_VERSION, settings: {split: {needs: 50, wants: 30, savings: 20}, reminderDays: 7, startingSavings: 0, gymGoal: {weightMin: 0, weightMax: 0}, onboarded: false, limits: {}, bgCalendar: true, training: {days: {}, remind: true}, focusLabels: [],
     categories: [['Bills', 'needs'], ['Subscriptions', 'needs'], ['Food', 'needs'], ['Transport', 'needs'], ['Health', 'needs'], ['Eating out', 'wants'], ['Entertainment', 'wants'], ['Hobbies', 'wants'], ['Gifts', 'wants'], ['Shopping', 'wants'], ['Investing', 'savings'], ['Other', 'wants']].map(([name, bucket]) => ({name, bucket}))},
-    lifeGoals: [], wishlist: [], people: [], tasks: [], paychecks: [], transactions: [], savingsMoves: [], recurring: [], goals: [], workouts: [], body: [], focus: [], media: [], assets: [], gifts: [], income: [], meta: {tomb: {}, settingsU: {}}};
+    lifeGoals: [], wishlist: [], people: [], tasks: [], paychecks: [], transactions: [], savingsMoves: [], recurring: [], goals: [], workouts: [], body: [], focus: [], media: [], assets: [], gifts: [], income: [], notes: [], meta: {tomb: {}, settingsU: {}}};
 }
 // Upgrades older saved data so updates never lose anything. Add a step here whenever the format changes.
 function migrate(d) {
@@ -703,6 +703,17 @@ function giftsBody(q) {
       <div class="card"><h3>How it works</h3><div class="small muted" style="line-height:1.8">Plan a gift with a budget → that amount is <b>set aside from Wants</b> in the pay period of the gift's date, so "safe to spend" already accounts for it.<br>Press <b>Bought</b> → it becomes a <b>Gifts</b> expense and the set-aside amount is released.<br>Gift ideas from each person's card are filled in for you.</div></div></div></div>`;
 }
 
+// ------------------------------------------------------------------ notes (Records → Notes): free text, pin, tags, search
+const noteTags = n => (n.tags || '').split(',').map(s => s.trim()).filter(Boolean);
+function notesBody(q) {
+  const tf = UI.noteTag || '', all = D.notes.filter(n => !q || (n.title + ' ' + n.body + ' ' + (n.tags || '')).toLowerCase().includes(q));
+  const tags = [...new Set(D.notes.flatMap(noteTags))].sort((a, b) => a.localeCompare(b));
+  const list = all.filter(n => !tf || noteTags(n).includes(tf)).sort((a, b) => (!!b.pinned - !!a.pinned) || ((b.updated || '') > (a.updated || '') ? 1 : -1));
+  const card = n => `<div class="card note" onclick="A.note('${n.id}')"><h3><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n.pinned ? '<span class="acc" title="Pinned">▲ </span>' : ''}${esc(n.title || (n.body || '').split('\n')[0].slice(0, 40) || 'Untitled')}</span><span class="act faint small" style="text-transform:none;letter-spacing:0">${fd((n.updated || n.created || TODAY).slice(0, 10))}</span></h3>
+    <div class="notebody">${esc(n.title ? (n.body || '') : (n.body || '').split('\n').slice(1).join('\n')).slice(0, 600)}</div>${noteTags(n).length ? `<div class="row wrap" style="gap:4px;margin-top:8px">${noteTags(n).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>` : ''}</div>`;
+  return `${tags.length ? `<div class="row wrap" style="gap:6px;margin-bottom:12px"><span class="seg"><button class="${!tf ? 'on' : ''}" onclick="UI.noteTag='';render()">All <span class="faint">${D.notes.length}</span></button>${tags.map(t => `<button class="${tf === t ? 'on' : ''}" onclick="UI.noteTag='${esc(t).replace(/'/g, '')}';render()">#${esc(t)}</button>`).join('')}</span></div>` : ''}
+    ${list.length ? `<div class="grid g3 notes">${list.map(card).join('')}</div>` : `<div class="card"><div class="empty">${q || tf ? 'No notes match.' : 'No notes yet. Press <b>+ Note</b> to write one — shopping lists, ideas, things to remember.'}</div></div>`}`;
+}
 const V = {};
 // ------------------------------------------------------------------ Bulgarian holidays & name days
 const bgOn = () => D.settings.bgCalendar !== false;
@@ -1254,7 +1265,7 @@ V.gym_import = () => {
 
 // ---------------- records
 V.records = () => {
-  const tabs = [['people', 'People'], ['gifts', 'Gifts'], ['tasks', 'Tasks & notes'], ['media', 'Media log']];
+  const tabs = [['people', 'People'], ['gifts', 'Gifts'], ['tasks', 'Tasks'], ['notes', 'Notes'], ['media', 'Media log']];
   const q = UI.search.toLowerCase();
   let body;
   if (UI.recTab === 'people') {
@@ -1274,6 +1285,7 @@ V.records = () => {
       ${p.gifts ? `<div class="small mt"><span class="muted">Gift ideas:</span> ${esc(p.gifts)}</div>` : ''}${p.notes ? `<div class="small muted mt">${esc(p.notes)}</div>` : ''}</div>`; }).join('') || '<div class="card"><div class="empty">No one added yet</div></div>'}</div>`;
   } else if (UI.recTab === 'media') body = mediaBody(q);
   else if (UI.recTab === 'gifts') body = giftsBody(q);
+  else if (UI.recTab === 'notes') body = notesBody(q);
   else {
     const ts = D.tasks.filter(t => !q || JSON.stringify(t).toLowerCase().includes(q));
     const open = ts.filter(t => !t.done).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1), done = ts.filter(t => t.done).sort((a, b) => (a.doneAt || '') < (b.doneAt || '') ? 1 : -1);
@@ -1286,7 +1298,7 @@ V.records = () => {
   }
   return `<div class="row"><div class="tabs" style="flex:1">${tabs.map(([k, l]) => `<a class="${UI.recTab === k ? 'on' : ''}" onclick="UI.recTab='${k}';render()">${l}</a>`).join('')}</div>
     <div class="row" style="margin-bottom:18px"><input placeholder="Search…" value="${esc(UI.search)}" oninput="UI.search=this.value;clearTimeout(window._st);window._st=setTimeout(()=>{render();const i=document.querySelector('#view input');i.focus();i.setSelectionRange(99,99)},250)">
-    <button class="btn pri" onclick="${{people: 'A.person()', tasks: 'A.task()', media: 'A.media()', gifts: 'A.gift()'}[UI.recTab]}">+ ${{people: 'Person', tasks: 'Task / note', media: 'Add', gifts: 'Gift'}[UI.recTab]}</button></div></div>${body}`;
+    <button class="btn pri" onclick="${{people: 'A.person()', tasks: 'A.task()', media: 'A.media()', gifts: 'A.gift()', notes: 'A.note()'}[UI.recTab]}">+ ${{people: 'Person', tasks: 'Task', media: 'Add', gifts: 'Gift', notes: 'Note'}[UI.recTab]}</button></div></div>${body}`;
 };
 
 // ---------------- life goals
@@ -1591,6 +1603,8 @@ const HELP = [
     <tr><td><b>Records</b></td><td>People (birthdays, name days, keep in touch) · <b>Gifts</b> · Tasks & notes · Media log</td></tr>
     <tr><td><b>Calendar</b></td><td>everything by day, incl. Bulgarian holidays and name days</td></tr>
     <tr><td><b>Settings</b></td><td>Appearance · Privacy & lock · Money · Reminders · Sync · Data · About — tap a chip at the top to jump</td></tr></table>`],
+  ['Notes', `<p><b>Records → Notes</b> is for anything you want to write down: ideas, lists, things to remember.</p>
+    <ul><li><b>+ Note</b> opens an editor with a title, the note itself and tags. <kbd>Ctrl</kbd> + <kbd>Enter</kbd> saves.</li><li><b>Pin to the top</b> keeps a note first. Tap a tag above the notes to show only those; the search box searches titles, text and tags.</li><li>Notes sync to your other devices like everything else.</li></ul>`],
   ['Quick add', `<p>Press <kbd>Ctrl K</kbd> on a computer or the round <b>+</b> button on a phone, type one line, press Enter. The preview shows how it will be saved.</p>
     <table><tr><td><code>24.90 eating out pizza</code></td><td>expense (amount, category, note)</td></tr><tr><td><code>60 hobbies @savings</code></td><td>paid from savings instead of salary</td></tr><tr><td><code>15 food yesterday</code></td><td>for another day (also <code>fri</code>, <code>03.12</code>)</td></tr>
     <tr><td><code>task call bank fri</code></td><td>task with a due date</td></tr><tr><td><code>note gift idea: scarf</code></td><td>note without a date</td></tr><tr><td><code>bday Ivan 14.03</code></td><td>birthday (add the year to see ages: <code>14.03.1995</code>)</td></tr>
@@ -1609,7 +1623,7 @@ const HELP = [
   ['Monthly review', `<p>At the start of each month, <b>Today</b> shows a card: <i>Your October review is ready</i> (you also get a notification on the 1st). The review shows what you spent and saved compared with the month before, your top spending categories, new strength records, workouts and sets per muscle, weight and waist change, goals achieved and check-ins — and what's coming next month (bills, birthdays, deadlines). Open any month from Calendar → <b>Month review</b> and use ‹ › to go back in time.</p>`],
   ['Recurring tasks & renewals', `<p>For things that come back — car insurance, vignette, ID card or passport expiry, annual check-ups, filter changes — add a task with a <b>repeat</b> (every N days, weeks, months or years) and choose how early to be <b>reminded</b> (up to 3 months before). They're listed under Records → Tasks → <i>Recurring & renewals</i>. Ticking one off logs it and moves it to the next date automatically. Quick add: <code>task car insurance every year 03.12</code>.</p>`],
   ['Calendar, records & reminders', `<p>The <b>Calendar</b> shows everything per day: ◆ workouts, − spending, + income, ▲ bills due, ✓ bills paid, ✦ birthdays, ✧ name days, ⚑ holidays, ◇ planned workouts, □ tasks, ◎ goal deadlines, ★ goals achieved, finished books/games/films. Tap a day for the details.</p>
-    <p>Tap any task — in Records, in Today's Upcoming or on a calendar day — to edit it.</p><p><b>Records</b> holds people (birthday, name day, keep in touch, gift ideas), tasks & notes, and the media log.</p>
+    <p>Tap any task — in Records, in Today's Upcoming or on a calendar day — to edit it.</p><p><b>Records</b> holds people (birthday, name day, keep in touch, gift ideas), gifts, tasks, notes and the media log.</p>
     <p><b>Reminders</b>: birthdays and bills at least 7 days ahead (change in Settings), the day before and on the day; a weekly summary every Monday. Turn on notifications in Settings. On Android and desktop they also arrive while the app is closed (checked a few times a day); on iPhone they show when you open the app.</p>`],
   ['Media log & import', `<p><b>Records → Media log</b> keeps books, comics, games, films and series: <i>Want to</i>, <i>In progress</i>, <i>Finished</i>, <i>Dropped</i>. Ratings go in half stars (★★★½).</p>
     <ul><li>Each title is listed <b>once</b>. Every watch / read is kept inside it — open it to see all of them with dates, ratings and reviews, and press <b>+ Watched again</b> / <b>+ Read again</b> to log another one. The list shows <span class="tag">10×</span> when you've seen something 10 times.</li>
@@ -1747,6 +1761,7 @@ async function tourEnd() {
 
 // ---------------- what's new (shown once on each device after an update)
 const CHANGELOG = [
+  {v: '2.11.0', items: ['Notes: Records → Notes — write, pin, tag and search notes']},
   {v: '2.10.2', items: ['Amounts can be typed with a comma or a dot (2200,50 or 2200.50) everywhere — they were read as empty before', 'Paycheck: the split always adds up to 100% (Savings / Wants fill the rest) and the amounts update as you type']},
   {v: '2.10.1', items: ['Linux: install steps for Mint / Ubuntu in Help, extra font fallbacks for other distributions']},
   {v: '2.10.0', items: ['New style: Focus — a cleaner, distraction-free look: no animations or gradients, flat panels with title bars and a simple status bar (Settings → Appearance → Style; the usual look is now called Normal)']},
@@ -2084,6 +2099,25 @@ const A = {
       const c = await navigator.credentials.create({publicKey: {challenge: rnd(32), rp: {name: 'Oracle 2', id: location.hostname}, user: {id: rnd(16), name: 'oracle2', displayName: 'Oracle 2'}, pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}], authenticatorSelection: {authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged'}, timeout: 60000}});
       PREFS.lock.cred = b64(c.rawId); await savePrefs(); toast('Fingerprint / face unlock on'); render();
     } catch { toast('Couldn\'t set up fingerprint / face on this device'); }
+  },
+  // ---- notes
+  note(id) {
+    const n = id ? D.notes.find(x => x.id === id) : {title: '', body: '', tags: UI.noteTag || ''};
+    modal(`<h2>${id ? 'Note' : 'New note'}</h2><div class="formgrid"><label class="f full">Title<input id="nt_t" value="${esc(n.title || '')}" placeholder="Title (optional)"></label>
+      <label class="f full">Note<textarea id="nt_b" rows="12" style="width:100%;resize:vertical;line-height:1.6" placeholder="Write anything…">${esc(n.body || '')}</textarea></label>
+      <label class="f">Tags (comma separated)<input id="nt_g" value="${esc(n.tags || '')}" placeholder="ideas, shopping, work"></label>
+      <label class="f" style="justify-content:flex-end"><span class="row" style="gap:8px;cursor:pointer" onclick="const s=this.querySelector('.switch');s.classList.toggle('on')"><span class="switch ${n.pinned ? 'on' : ''}" id="nt_p"><i></i></span>Pin to the top</span></label></div>
+      ${id ? `<div class="small faint mt">Created ${fd((n.created || TODAY).slice(0, 10))} ${(n.created || '').slice(0, 4)}${n.updated && n.updated !== n.created ? ` · edited ${fd(n.updated.slice(0, 10))} ${n.updated.slice(11, 16)}` : ''}</div>` : ''}
+      <div class="row mt">${id ? `<button class="btn ghost danger" onclick="if(confirm('Delete this note?')){A.del('notes','${id}');closeModal()}">Delete</button>` : ''}<span class="sp"></span><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="A.noteSave('${id || ''}')">Save</button></div>
+      <div class="small faint" style="margin-top:6px;text-align:right"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> saves</div>`);
+    const b = $('#nt_b'); b.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); A.noteSave(id || ''); } });
+    setTimeout(() => (id ? b : $('#nt_t')).focus(), 50);
+  },
+  noteSave(id) {
+    const now = new Date().toISOString(), n = {title: val('nt_t'), body: $('#nt_b').value.replace(/\s+$/, ''), tags: noteTags({tags: val('nt_g')}).join(', '), pinned: $('#nt_p').classList.contains('on')};
+    if (!n.title && !n.body) return toast('The note is empty');
+    if (id) Object.assign(D.notes.find(x => x.id === id), n, {updated: now}); else D.notes.push({id: uid(), created: now, updated: now, ...n});
+    closeModal(); commit(); toast('Note saved');
   },
   // ---- gifts
   gift(id, preset) {
@@ -2465,7 +2499,7 @@ function qaGo() {
 const CRUMB = {today: 'TODAY', money: 'MONEY', gym: 'GYM', goals: 'GOALS', records: 'RECORDS', calendar: 'CALENDAR', settings: 'SETTINGS', help: 'HELP', review: 'MONTH REVIEW'};
 function render() {
   document.querySelectorAll('[data-view]').forEach(a => a.classList.toggle('on', a.dataset.view === UI.view));
-  const sub = UI.view === 'money' ? ' // ' + ({tx: 'TRANSACTIONS', wish: 'WISHLIST', networth: 'NET WORTH'}[UI.moneyTab] || UI.moneyTab.toUpperCase()) : UI.view === 'gym' ? ' // ' + (UI.gymTab === 'progress' ? 'EXERCISES' : UI.gymTab.toUpperCase()) : UI.view === 'goals' && UI.goalsTab === 'focus' ? ' // FOCUS' : UI.view === 'records' ? ' // ' + {people: 'PEOPLE', tasks: 'TASKS', media: 'MEDIA', gifts: 'GIFTS'}[UI.recTab] : '';
+  const sub = UI.view === 'money' ? ' // ' + ({tx: 'TRANSACTIONS', wish: 'WISHLIST', networth: 'NET WORTH'}[UI.moneyTab] || UI.moneyTab.toUpperCase()) : UI.view === 'gym' ? ' // ' + (UI.gymTab === 'progress' ? 'EXERCISES' : UI.gymTab.toUpperCase()) : UI.view === 'goals' && UI.goalsTab === 'focus' ? ' // FOCUS' : UI.view === 'records' ? ' // ' + {people: 'PEOPLE', tasks: 'TASKS', media: 'MEDIA', gifts: 'GIFTS', notes: 'NOTES'}[UI.recTab] : '';
   $('#crumb').textContent = isFocus() ? `${CRUMB[UI.view]}${sub}`.toLowerCase() : `> DECODING // ${CRUMB[UI.view]}${sub}`;
   const sc = $('#view').scrollTop; $('#view').innerHTML = V[UI.view](); $('#view').scrollTop = sc;
   if (UI.view === 'settings') renderBioRow();
