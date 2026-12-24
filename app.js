@@ -68,7 +68,7 @@ function parseDateWord(w) {
 }
 
 // ------------------------------------------------------------------ data, storage & sync
-const APP_VERSION = '2.11.0', DATA_VERSION = 2;
+const APP_VERSION = '2.12.0', DATA_VERSION = 2;
 const COLLS = ['lifeGoals', 'wishlist', 'people', 'tasks', 'paychecks', 'transactions', 'savingsMoves', 'recurring', 'goals', 'workouts', 'body', 'focus', 'media', 'assets', 'gifts', 'income', 'notes'];
 let D = null, saveTimer = null, SNAP = {}, SYNC = null, NOTIFIED = {};
 const UI = {view: 'today', moneyTab: 'overview', gymTab: 'overview', recTab: 'people', calMonth: TODAY.slice(0, 7), calSel: TODAY, gymEx: null, txFilter: 'period', search: '', importPreview: null, sync: {state: 'off', msg: ''}};
@@ -626,7 +626,7 @@ function eventsOn(date) {
   for (const p of D.people) { const nb = nextBirthday(p.birthday); const md = (p.birthday || '').slice(-5);
     if (md && date.slice(5) === md) { const by = birthYear(p.birthday); ev.push({k: 'bday', g: '✦', c: 'var(--extra)', t: `${p.name}'s birthday`, s: by ? `turns ${+date.slice(0, 4) - by}` : ''}); } }
   for (const g of D.lifeGoals) { if (g.targetDate === date && g.status !== 'done') ev.push({k: 'goal', g: '◎', c: 'var(--wants)', t: `Goal deadline: ${g.title}`, s: `${Math.round(goalProgress(g) * 100)}% done`}); if (g.doneAt === date) ev.push({k: 'goal', g: '★', c: 'var(--good)', t: `Achieved: ${g.title}`, s: ''}); }
-  for (const t of D.tasks) if (t.due === date) ev.push({k: 'task', g: t.done ? '☑' : '□', c: t.done ? 'var(--muted)' : 'var(--text)', t: t.title, s: t.done ? 'done' : (t.notes || ''), edit: `A.task('${t.id}')`});
+  for (const t of D.tasks) if (t.due === date) ev.push({k: 'task', g: tStatus(t) === 'wontdo' ? '☒' : t.done ? '☑' : '□', c: t.done ? 'var(--muted)' : 'var(--text)', t: t.title, s: tStatus(t) === 'wontdo' ? "won't do" : t.done ? 'done' : tStatus(t) === 'progress' ? 'in progress' : (t.notes || '').split('\n')[0], edit: `A.task('${t.id}')`});
   const hol = holidayOn(date); if (hol) ev.unshift({k: 'holiday', g: '⚑', c: 'var(--bad)', t: hol, s: 'Public holiday in Bulgaria'});
   if (bgOn()) for (const p of D.people) { const n = nameDayOf(p, +date.slice(0, 4)); if (n && n.date === date) ev.push({k: 'nameday', g: '✧', c: 'var(--extra)', t: `${p.name}'s name day`, s: n.feast}); }
   if (date >= TODAY && !trainedOn(date) && planOn(date)) ev.push({k: 'plan', g: '◇', c: 'var(--muted)', t: `Plan: ${planOn(date)}`, s: 'planned workout'});
@@ -713,6 +713,23 @@ function notesBody(q) {
     <div class="notebody">${esc(n.title ? (n.body || '') : (n.body || '').split('\n').slice(1).join('\n')).slice(0, 600)}</div>${noteTags(n).length ? `<div class="row wrap" style="gap:4px;margin-top:8px">${noteTags(n).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>` : ''}</div>`;
   return `${tags.length ? `<div class="row wrap" style="gap:6px;margin-bottom:12px"><span class="seg"><button class="${!tf ? 'on' : ''}" onclick="UI.noteTag='';render()">All <span class="faint">${D.notes.length}</span></button>${tags.map(t => `<button class="${tf === t ? 'on' : ''}" onclick="UI.noteTag='${esc(t).replace(/'/g, '')}';render()">#${esc(t)}</button>`).join('')}</span></div>` : ''}
     ${list.length ? `<div class="grid g3 notes">${list.map(card).join('')}</div>` : `<div class="card"><div class="empty">${q || tf ? 'No notes match.' : 'No notes yet. Press <b>+ Note</b> to write one — shopping lists, ideas, things to remember.'}</div></div>`}`;
+}
+// ------------------------------------------------------------------ tasks as tickets: status, postpone, won't do, comments, activity
+const TSTAT = {open: ['Open', 'var(--muted)'], progress: ['In progress', 'var(--accent)'], done: ['Done', 'var(--good)'], wontdo: ["Won't do", 'var(--faint)']};
+const tStatus = t => t.status || (t.done ? 'done' : 'open');
+const tClosed = t => ['done', 'wontdo'].includes(tStatus(t));
+const tLog = (t, type, text, extra) => (t.log ||= []).push({id: uid(), at: new Date().toISOString(), type, text: text || '', ...(extra || {})});
+const tRefresh = id => { if (UI.modalTask === id && !$('#modal').classList.contains('hidden')) A.task(id); };
+const tComments = t => (t.log || []).filter(l => l.type === 'comment').length;
+const tWhen = at => { const d = at.slice(0, 10), loc = new Date(at); return `${fd(d)}${d.slice(0, 4) !== TODAY.slice(0, 4) ? ' ' + d.slice(0, 4) : ''} ${pad(loc.getHours())}:${pad(loc.getMinutes())}`; };
+const tPill = t => { const [l, c] = TSTAT[tStatus(t)]; return `<span class="tpill" style="color:${c};border-color:${c}">${l}</span>`; };
+function tActivity(t) {
+  const ic = {created: '+', status: '●', postpone: '↷', comment: '❝', edit: '✎'};
+  const rows = (t.log || []).slice().reverse().map(l => `<div class="tact ${l.type}"><span class="ti">${ic[l.type] || '·'}</span><div style="flex:1;min-width:0"><div class="small muted">${tWhen(l.at)}${l.type === 'comment' ? '' : ' · ' + esc(l.text)}</div>
+    ${l.type === 'comment' ? `<div class="tcom">${esc(l.text)}</div>` : l.note ? `<div class="tcom">${esc(l.note)}</div>` : ''}</div>${l.type === 'comment' ? `<button class="btn sm ghost danger" title="Delete comment" onclick="A.taskCommentDel('${t.id}','${l.id}')">×</button>` : ''}</div>`).join('');
+  return `<div class="qk" style="margin-top:16px">Activity</div>
+    <div class="row" style="gap:6px;margin:6px 0 10px;align-items:flex-end"><textarea id="tk_c" rows="2" style="flex:1;resize:vertical" placeholder="Add a comment…"></textarea><button class="btn" onclick="A.taskComment('${t.id}')">Comment</button></div>
+    <div class="tacts">${rows || '<div class="small faint">No activity yet</div>'}</div>`;
 }
 const V = {};
 // ------------------------------------------------------------------ Bulgarian holidays & name days
@@ -1029,7 +1046,7 @@ V.today = () => {
   const upcoming = `<div class="card"><h3>Upcoming · next 14 days <span class="act faint">reminders ${lead}d ahead</span></h3><div class="list">${up.length ? up.map(u => {
     const dd = diff(TODAY, u.d), when = dd < 0 ? `${-dd}d ago` : dd === 0 ? 'today' : dd === 1 ? 'tomorrow' : `in ${dd}d`;
     return `<div class="li"><span style="color:${u.c};width:14px">${u.g}</span><span class="t" ${u.task ? `style="cursor:pointer" onclick="A.task('${u.task.id}')" title="Tap to edit"` : ''}>${esc(u.t)} <span class="muted small">${esc(u.s)}</span></span>
-      ${u.bill ? `<button class="btn sm" onclick="A.payBill('${u.bill.r.id}','${u.bill.ym}')">Mark paid</button>` : ''}${u.task ? `<button class="btn sm" onclick="A.toggleTask('${u.task.id}')">Done</button>` : ''}${u.touch ? `<button class="btn sm" onclick="A.talked('${u.touch.id}')">Talked</button>` : ''}${u.gift ? `<button class="btn sm" onclick="A.giftBuy('${u.gift.id}')">Bought</button>` : ''}
+      ${u.bill ? `<button class="btn sm" onclick="A.payBill('${u.bill.r.id}','${u.bill.ym}')">Mark paid</button>` : ''}${u.task ? `<button class="btn sm" onclick="A.taskStatus('${u.task.id}','done')">Done</button><button class="btn sm ghost" title="Postpone" onclick="A.taskPostpone('${u.task.id}')">↷</button>` : ''}${u.touch ? `<button class="btn sm" onclick="A.talked('${u.touch.id}')">Talked</button>` : ''}${u.gift ? `<button class="btn sm" onclick="A.giftBuy('${u.gift.id}')">Bought</button>` : ''}
       <span class="small ${dd <= lead && dd >= 0 ? 'acc' : 'muted'}" style="width:74px;text-align:right">${when}</span></div>`; }).join('') : '<div class="empty">Nothing coming up</div>'}</div></div>`;
   // side: bucket bars + body
   const buckets = p ? `<div class="card"><h3>This pay period <span class="act faint small">${fd(p.start)} – ${fd(p.end)}${p.extra ? ` · <span class="good">+${eur0(p.extra)} extra income</span>` : ''}</span></h3>${hbars(['needs', 'wants', 'savings'].map(k => ({label: k[0].toUpperCase() + k.slice(1), value: k === 'savings' ? p.budget.savings : st.spent[k], max: p.budget[k], color: PAL[k],
@@ -1288,13 +1305,14 @@ V.records = () => {
   else if (UI.recTab === 'notes') body = notesBody(q);
   else {
     const ts = D.tasks.filter(t => !q || JSON.stringify(t).toLowerCase().includes(q));
-    const open = ts.filter(t => !t.done).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1), done = ts.filter(t => t.done).sort((a, b) => (a.doneAt || '') < (b.doneAt || '') ? 1 : -1);
-    const row = t => `<div class="li wrow"><input type="checkbox" ${t.done ? 'checked' : ''} onchange="A.toggleTask('${t.id}')"><span class="t ${t.done ? 'faint' : ''}" style="cursor:pointer;white-space:normal;${t.done ? 'text-decoration:line-through' : ''}" onclick="A.task('${t.id}')" title="Tap to edit">${esc(t.title)}${t.notes ? ` <span class="muted small">— ${esc(t.notes)}</span>` : ''}</span>
-      ${t.repeat ? `<span class="tag" title="${esc(repeatText(t))}">↻ ${esc(repeatText(t).replace('every ', ''))}</span>` : ''}${t.due ? `<span class="small ${!t.done && t.due < TODAY ? 'bad' : 'muted'}">${fdl(t.due)}${t.due.slice(0, 4) !== TODAY.slice(0, 4) ? ' ' + t.due.slice(0, 4) : ''}</span>` : '<span class="tag">note</span>'}<button class="btn sm ghost" onclick="A.task('${t.id}')" title="Edit">✎</button></div>`;
+    const open = ts.filter(t => !tClosed(t)).sort((a, b) => ((tStatus(b) === 'progress') - (tStatus(a) === 'progress')) || ((a.due || '9') < (b.due || '9') ? -1 : 1)), done = ts.filter(tClosed).sort((a, b) => (a.doneAt || '') < (b.doneAt || '') ? 1 : -1);
+    const row = t => { const st = tStatus(t), nc = tComments(t); return `<div class="li wrow ${st === 'progress' ? 'tprog' : ''}"><input type="checkbox" ${tClosed(t) ? 'checked' : ''} onchange="A.toggleTask('${t.id}')" title="${tClosed(t) ? 'Reopen' : 'Mark done'}"><span class="t ${tClosed(t) ? 'faint' : ''}" style="cursor:pointer;white-space:normal;${st === 'done' ? 'text-decoration:line-through' : ''}" onclick="A.task('${t.id}')" title="Open task">${esc(t.title)}${t.notes ? ` <span class="muted small">— ${esc(t.notes.split('\n')[0])}</span>` : ''}
+      ${st === 'progress' || st === 'wontdo' ? ' ' + tPill(t) : ''}${t.postponed && !tClosed(t) ? ` <span class="tag" title="Postponed ${t.postponed} times">↷${t.postponed}</span>` : ''}${nc ? ` <span class="small faint" title="${nc} comment${nc > 1 ? 's' : ''}">❝${nc}</span>` : ''}</span>
+      ${t.repeat ? `<span class="tag" title="${esc(repeatText(t))}">↻ ${esc(repeatText(t).replace('every ', ''))}</span>` : ''}${t.due ? `<span class="small ${!t.done && t.due < TODAY ? 'bad' : 'muted'}">${fdl(t.due)}${t.due.slice(0, 4) !== TODAY.slice(0, 4) ? ' ' + t.due.slice(0, 4) : ''}</span>` : '<span class="tag">note</span>'}<button class="btn sm ghost" onclick="A.task('${t.id}')" title="Open">✎</button></div>`; };
     const rec = open.filter(t => t.repeat || t.remindBefore), once = open.filter(t => !t.repeat && !t.remindBefore);
-    body = `<div class="grid g21"><div class="grid" style="align-content:start"><div class="card"><h3>Open · ${once.length}</h3><div class="list">${once.map(row).join('') || '<div class="empty">All clear</div>'}</div></div>
+    body = `<div class="grid g21"><div class="grid" style="align-content:start"><div class="card"><h3>Open · ${once.length}${once.some(t => tStatus(t) === 'progress') ? ` <span class="act acc small" style="text-transform:none;letter-spacing:0">${once.filter(t => tStatus(t) === 'progress').length} in progress</span>` : ''}</h3><div class="list">${once.map(row).join('') || '<div class="empty">All clear</div>'}</div></div>
       <div class="card"><h3>Recurring & renewals · ${rec.length} <span class="act"><button class="btn sm" onclick="A.task(null,'',{repeat:{n:1,unit:'year'},remindBefore:30})">+ Renewal</button></span></h3><div class="list">${rec.map(row).join('') || '<div class="empty small">Insurance, vignette, ID card, check-ups… add them once and get warned ahead every time.</div>'}</div></div></div>
-      <div class="card"><h3>Done · ${done.length}</h3><div class="list">${done.slice(0, 15).map(row).join('') || '<div class="empty">—</div>'}</div></div></div>`;
+      <div class="card"><h3>Closed · ${done.length} <span class="act faint small" style="text-transform:none;letter-spacing:0">done & won't do</span></h3><div class="list">${done.slice(0, 15).map(row).join('') || '<div class="empty">—</div>'}</div></div></div>`;
   }
   return `<div class="row"><div class="tabs" style="flex:1">${tabs.map(([k, l]) => `<a class="${UI.recTab === k ? 'on' : ''}" onclick="UI.recTab='${k}';render()">${l}</a>`).join('')}</div>
     <div class="row" style="margin-bottom:18px"><input placeholder="Search…" value="${esc(UI.search)}" oninput="UI.search=this.value;clearTimeout(window._st);window._st=setTimeout(()=>{render();const i=document.querySelector('#view input');i.focus();i.setSelectionRange(99,99)},250)">
@@ -1444,7 +1462,7 @@ function monthStats(ym) {
   const bodyM = k => D.body.filter(b => b[k] && inM(b.date)).sort((a, b) => a.date < b.date ? -1 : 1);
   const wt = bodyM('weight'), wa = bodyM('waist');
   const goalsDone = D.lifeGoals.filter(g => inM(g.doneAt)), checkins = sum(D.lifeGoals, g => (g.log || []).filter(l => inM(l.date)).length);
-  const tasksDone = D.tasks.filter(t => inM(t.doneAt)).length + sum(D.tasks, t => (t.history || []).filter(inM).length);
+  const tasksDone = D.tasks.filter(t => inM(t.doneAt) && tStatus(t) !== 'wontdo').length + sum(D.tasks, t => (t.history || []).filter(inM).length);
   const media = D.media.filter(m => (m.log || []).some(l => inM(l.date)) || (!(m.log || []).length && m.status === 'done' && inM(m.finished))), focusM = sum(D.focus.filter(f => inM(f.date)), f => f.min);
   return {ym, media, focusM, spent, byB, cats, income, saved, fromSavings, bills, bought, ws, vol: sum(ws, wVol), nsets: sum(ws, wSets), sets, prs, wt, wa, goalsDone, checkins, tasksDone};
 }
@@ -1621,9 +1639,16 @@ const HELP = [
   ['Goals', `<p>Goals are for anything you want to achieve — fitness, learning, career, personal. Each goal can be measured three ways: <b>done / not done</b>, a list of <b>steps</b> you tick off, or <b>a number</b> from a start to a target (e.g. 87 → 80 kg). Number goals can update themselves from your <b>weight</b> or <b>waist</b> log or your <b>savings</b> balance.</p>
     <p>Pick how often you want to be reminded — daily, weekly on a day you choose, or monthly. On that day the goal is highlighted, shows on Today, and you get a notification. <b>Check in</b> to update progress and write a short note on how it's going; your notes build a history you can look back on. Add a target date to see the countdown and get a reminder before the deadline. When you're there, press <b>★ Achieved</b>.</p>`],
   ['Monthly review', `<p>At the start of each month, <b>Today</b> shows a card: <i>Your October review is ready</i> (you also get a notification on the 1st). The review shows what you spent and saved compared with the month before, your top spending categories, new strength records, workouts and sets per muscle, weight and waist change, goals achieved and check-ins — and what's coming next month (bills, birthdays, deadlines). Open any month from Calendar → <b>Month review</b> and use ‹ › to go back in time.</p>`],
+  ['Tasks (like tickets)', `<p>Open a task (tap it in <b>Records → Tasks</b>, Today or the calendar) to work with it like a ticket:</p>
+    <ul><li><b>Status</b>: <i>Open</i> → <b>▶ Start</b> (<i>In progress</i>) → <b>✓ Done</b>. <b>↺ Reopen</b> brings a closed task back. The tick box in the list is a shortcut for Done / Reopen.</li>
+    <li><b>↷ Postpone</b>: pick the new date (tomorrow, in 3 days, next week, in 2 weeks, next month or any date) and an optional reason. The task moves there and stays open; the list shows ↷2 when it has been postponed twice. Today's Upcoming has a ↷ button too.</li>
+    <li><b>✕ Won't do</b>: closes a cancelled task with an optional reason. It goes to <i>Closed</i> marked “Won't do” and doesn't count as done.</li>
+    <li><b>Comments</b>: write updates in the box under Activity (<kbd>Ctrl</kbd> + <kbd>Enter</kbd> posts). ❝3 in the list means 3 comments.</li>
+    <li><b>Activity</b> keeps the history: created, every status change, postponements with old → new date, date changes and comments, each with date and time.</li>
+    <li><b>Edit task</b> (folded under the buttons) changes the title, due date, reminder, repeat and description.</li></ul>`],
   ['Recurring tasks & renewals', `<p>For things that come back — car insurance, vignette, ID card or passport expiry, annual check-ups, filter changes — add a task with a <b>repeat</b> (every N days, weeks, months or years) and choose how early to be <b>reminded</b> (up to 3 months before). They're listed under Records → Tasks → <i>Recurring & renewals</i>. Ticking one off logs it and moves it to the next date automatically. Quick add: <code>task car insurance every year 03.12</code>.</p>`],
   ['Calendar, records & reminders', `<p>The <b>Calendar</b> shows everything per day: ◆ workouts, − spending, + income, ▲ bills due, ✓ bills paid, ✦ birthdays, ✧ name days, ⚑ holidays, ◇ planned workouts, □ tasks, ◎ goal deadlines, ★ goals achieved, finished books/games/films. Tap a day for the details.</p>
-    <p>Tap any task — in Records, in Today's Upcoming or on a calendar day — to edit it.</p><p><b>Records</b> holds people (birthday, name day, keep in touch, gift ideas), gifts, tasks, notes and the media log.</p>
+    <p>Tap any task — in Records, in Today's Upcoming or on a calendar day — to open it.</p><p><b>Records</b> holds people (birthday, name day, keep in touch, gift ideas), gifts, tasks, notes and the media log.</p>
     <p><b>Reminders</b>: birthdays and bills at least 7 days ahead (change in Settings), the day before and on the day; a weekly summary every Monday. Turn on notifications in Settings. On Android and desktop they also arrive while the app is closed (checked a few times a day); on iPhone they show when you open the app.</p>`],
   ['Media log & import', `<p><b>Records → Media log</b> keeps books, comics, games, films and series: <i>Want to</i>, <i>In progress</i>, <i>Finished</i>, <i>Dropped</i>. Ratings go in half stars (★★★½).</p>
     <ul><li>Each title is listed <b>once</b>. Every watch / read is kept inside it — open it to see all of them with dates, ratings and reviews, and press <b>+ Watched again</b> / <b>+ Read again</b> to log another one. The list shows <span class="tag">10×</span> when you've seen something 10 times.</li>
@@ -1761,6 +1786,7 @@ async function tourEnd() {
 
 // ---------------- what's new (shown once on each device after an update)
 const CHANGELOG = [
+  {v: '2.12.0', items: ['Tasks work like tickets: Open / In progress / Done, ↷ Postpone to a new date, ✕ Won\'t do with a reason', 'Comments and an activity history on every task', 'Today: postpone a task straight from Upcoming']},
   {v: '2.11.0', items: ['Notes: Records → Notes — write, pin, tag and search notes']},
   {v: '2.10.2', items: ['Amounts can be typed with a comma or a dot (2200,50 or 2200.50) everywhere — they were read as empty before', 'Paycheck: the split always adds up to 100% (Savings / Wants fill the rest) and the amounts update as you type']},
   {v: '2.10.1', items: ['Linux: install steps for Mint / Ubuntu in Help, extra font fallbacks for other distributions']},
@@ -1795,7 +1821,7 @@ async function afterStart() {
 
 // ------------------------------------------------------------------ modals & actions
 function modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); const f = $('#modalBox').querySelector('input,textarea,select'); f && setTimeout(() => f.focus(), 20); }
-function closeModal() { $('#modal').classList.add('hidden'); }
+function closeModal() { $('#modal').classList.add('hidden'); UI.modalTask = null; }
 const val = id => $('#' + id)?.value?.trim() ?? '';
 const catOptions = sel => D.settings.categories.map(c => `<option ${c.name === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 
@@ -2298,27 +2324,78 @@ const A = {
   },
   task(id, date, preset) {
     const t = id ? D.tasks.find(x => x.id === id) : {due: date || '', ...(preset || {})};
-    const rp = t.repeat || {n: 1, unit: ''};
-    modal(`<h2>${id ? 'Edit' : 'New'} ${t.repeat || t.remindBefore ? 'recurring task / renewal' : 'task / note'}</h2><div class="formgrid"><label class="f full">Title<input id="tk_t" value="${esc(t.title || '')}" placeholder="Car insurance, ID card expires, dentist check-up…"></label>
-      <label class="f">Due / expiry date (empty = note)<input type="date" id="tk_d" value="${t.due || ''}"></label>
+    const rp = t.repeat || {n: 1, unit: ''}, st = id ? tStatus(t) : 'open';
+    const B = (label, fn, cls = '') => `<button class="btn sm ${cls}" onclick="${fn}">${label}</button>`;
+    const acts = !id ? '' : st === 'open' ? B('▶ Start', `A.taskStatus('${id}','progress')`) + B('✓ Done', `A.taskStatus('${id}','done')`, 'pri') + B('↷ Postpone', `A.taskPostpone('${id}')`) + B("✕ Won't do", `A.taskWont('${id}')`, 'ghost')
+      : st === 'progress' ? B('✓ Done', `A.taskStatus('${id}','done')`, 'pri') + B('↷ Postpone', `A.taskPostpone('${id}')`) + B('⏸ Back to open', `A.taskStatus('${id}','open')`, 'ghost') + B("✕ Won't do", `A.taskWont('${id}')`, 'ghost')
+      : B('↺ Reopen', `A.taskStatus('${id}','open')`);
+    const form = `<div class="formgrid"><label class="f full">Title<input id="tk_t" value="${esc(t.title || '')}" placeholder="Car insurance, ID card expires, dentist check-up…"></label>
+      <label class="f">Due / expiry date (empty = no date)<input type="date" id="tk_d" value="${t.due || ''}"></label>
       <label class="f">Remind me<select id="tk_rb">${[[0, 'On the day'], [1, '1 day before'], [3, '3 days before'], [7, '1 week before'], [14, '2 weeks before'], [30, '1 month before'], [60, '2 months before'], [90, '3 months before']].map(([v, l]) => `<option value="${v}" ${(+t.remindBefore || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="f">Repeats every<input type="number" inputmode="numeric" min="1" id="tk_rn" value="${rp.n || 1}"></label>
       <label class="f">&nbsp;<select id="tk_ru"><option value="" ${!rp.unit ? 'selected' : ''}>doesn't repeat</option>${Object.keys(REPEAT_UNITS).map(u => `<option value="${u}" ${rp.unit === u ? 'selected' : ''}>${u}(s)</option>`).join('')}</select></label>
-      <label class="f full">Details<input id="tk_n" value="${esc(t.notes || '')}" placeholder="policy provider, where the document is kept…"></label></div>
+      <label class="f full">Description<textarea id="tk_n" rows="3" style="width:100%;resize:vertical" placeholder="details, links, where the document is kept…">${esc(t.notes || '')}</textarea></label></div>
       ${(t.history || []).length ? `<div class="small faint mt">Done before: ${t.history.slice(-6).reverse().map(fd).join(', ')}</div>` : ''}
-      <div class="row mt">${id ? `<button class="btn ghost danger" onclick="A.del('tasks','${id}');closeModal()">Delete</button>` : ''}<span class="sp"></span><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="A.taskSave('${id || ''}')">Save</button></div>`);
+      <div class="row mt">${id ? `<button class="btn ghost danger" onclick="if(confirm('Delete this task and its comments?')){A.del('tasks','${id}');closeModal()}">Delete</button>` : ''}<span class="sp"></span><button class="btn ghost" onclick="closeModal()">${id ? 'Close' : 'Cancel'}</button><button class="btn pri" onclick="A.taskSave('${id || ''}')">${id ? 'Save changes' : 'Create task'}</button></div>`;
+    UI.modalTask = id || null;
+    if (!id) return modal(`<h2>New ${t.repeat || t.remindBefore ? 'recurring task / renewal' : 'task'}</h2>${form}`);
+    modal(`<h2>${esc(t.title)}</h2>
+      <div class="row wrap" style="gap:8px;margin-bottom:10px">${tPill(t)}${t.due ? `<span class="small ${!tClosed(t) && t.due < TODAY ? 'bad' : 'muted'}">due ${fdl(t.due)}${t.due.slice(0, 4) !== TODAY.slice(0, 4) ? ' ' + t.due.slice(0, 4) : ''}</span>` : '<span class="small faint">no due date</span>'}${t.postponed ? `<span class="tag">↷ postponed ${t.postponed}×</span>` : ''}${t.repeat ? `<span class="tag">↻ ${esc(repeatText(t))}</span>` : ''}</div>
+      <div class="row wrap" style="gap:6px">${acts}</div>
+      ${t.notes ? `<div class="tdesc">${esc(t.notes)}</div>` : ''}
+      <details class="mt"><summary class="small acc" style="cursor:pointer;padding:6px 0">Edit task</summary>${form}</details>
+      ${tActivity(t)}`);
+    $('#tk_c').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); A.taskComment(id); } });
   },
-  taskSave(id) { const u = val('tk_ru'), t = {title: val('tk_t'), due: val('tk_d'), notes: val('tk_n'), remindBefore: +val('tk_rb') || 0, repeat: u ? {n: Math.max(1, parseInt(val('tk_rn')) || 1), unit: u} : null}; if (!t.title) return;
-    if (t.repeat && !t.due) return toast('A repeating task needs a first due date'); if (id) Object.assign(D.tasks.find(x => x.id === id), t); else D.tasks.push({id: uid(), done: false, ...t}); closeModal(); commit(); },
-  toggleTask(id) {
-    const t = D.tasks.find(x => x.id === id);
-    if (t.repeat && t.due && !t.done) { // repeating: log it and move to the next date instead of finishing
+  taskSave(id) {
+    const u = val('tk_ru'), t = {title: val('tk_t'), due: val('tk_d'), notes: $('#tk_n').value.trim(), remindBefore: +val('tk_rb') || 0, repeat: u ? {n: Math.max(1, parseInt(val('tk_rn')) || 1), unit: u} : null}; if (!t.title) return toast('Give the task a title');
+    if (t.repeat && !t.due) return toast('A repeating task needs a first due date');
+    if (id) {
+      const o = D.tasks.find(x => x.id === id);
+      if (o.due !== t.due) tLog(o, 'edit', `Due date ${o.due ? fdl(o.due) : 'none'} → ${t.due ? fdl(t.due) : 'none'}`);
+      if (o.title !== t.title) tLog(o, 'edit', `Renamed from “${o.title}”`);
+      Object.assign(o, t); commit(); return A.task(id);
+    }
+    const n = {id: uid(), done: false, status: 'open', ...t}; tLog(n, 'created', 'Created'); D.tasks.push(n); closeModal(); commit();
+  },
+  taskStatus(id, st, note) {
+    const t = D.tasks.find(x => x.id === id), from = tStatus(t);
+    if (st === 'done' && t.repeat && t.due) { // repeating: log it and move on to the next date
       (t.history ||= []).push(TODAY);
       let n = addPeriod(t.due, t.repeat.n, t.repeat.unit); while (n <= TODAY) n = addPeriod(n, t.repeat.n, t.repeat.unit);
-      t.due = n; toast(`Done · next: ${fdl(n)} ${n.slice(0, 4)}`); return commit();
+      tLog(t, 'status', `Done · next due ${fdl(n)}`); t.due = n; t.status = 'open'; t.done = false; commit(); toast(`Done · next: ${fdl(n)} ${n.slice(0, 4)}`);
+      return tRefresh(id);
     }
-    t.done = !t.done; t.doneAt = t.done ? TODAY : null; commit();
+    t.status = st; t.done = st === 'done' || st === 'wontdo'; t.doneAt = t.done ? TODAY : null;
+    tLog(t, 'status', `${TSTAT[from][0]} → ${TSTAT[st][0]}`, note ? {note} : null);
+    commit(); tRefresh(id);
+    toast({done: 'Done ✓', wontdo: "Closed as won't do", progress: 'In progress', open: 'Reopened'}[st] || 'Updated');
   },
+  taskWont(id) {
+    const t = D.tasks.find(x => x.id === id);
+    modal(`<h2>Won't do: ${esc(t.title)}</h2><label class="f full">Reason (optional)<input id="tw_r" placeholder="not needed anymore, someone else did it…"></label>
+      <div class="row mt"><span class="sp"></span><button class="btn ghost" onclick="A.task('${id}')">Back</button><button class="btn pri" onclick="A.taskStatus('${id}','wontdo',val('tw_r'))">Close as won't do</button></div>`);
+    UI.modalTask = id; setTimeout(() => $('#tw_r')?.focus(), 50);
+  },
+  taskPostpone(id) {
+    const t = D.tasks.find(x => x.id === id), base = t.due && t.due > TODAY ? t.due : TODAY;
+    const nextMon = (() => { let d = addDays(TODAY, 1); while (dowi(d) !== 0) d = addDays(d, 1); return d; })();
+    const opts = [['Tomorrow', addDays(TODAY, 1)], ['In 3 days', addDays(TODAY, 3)], ['Next week', nextMon], ['In 2 weeks', addDays(base, 14)], ['Next month', addPeriod(base, 1, 'month')]];
+    modal(`<h2>Postpone: ${esc(t.title)}</h2><div class="small muted" style="margin-bottom:8px">${t.due ? `Now due ${fdl(t.due)}.` : 'No due date yet.'} Pick the new date — the task moves there and stays open.</div>
+      <div class="row wrap" style="gap:6px">${opts.map(([l, d]) => `<button class="btn sm" onclick="$('#tp_d').value='${d}'">${l} <span class="faint">${fd(d)}</span></button>`).join('')}</div>
+      <div class="formgrid mt"><label class="f">New date<input type="date" id="tp_d" value="${addDays(base, 7)}"></label><label class="f">Reason (optional)<input id="tp_r" placeholder="waiting for parts, busy week…"></label></div>
+      <div class="row mt"><span class="sp"></span><button class="btn ghost" onclick="A.task('${id}')">Back</button><button class="btn pri" onclick="A.taskPostponeSave('${id}')">Postpone</button></div>`);
+    UI.modalTask = id;
+  },
+  taskPostponeSave(id) {
+    const t = D.tasks.find(x => x.id === id), d = val('tp_d'); if (!d) return toast('Pick the new date');
+    tLog(t, 'postpone', `Postponed ${t.due ? fdl(t.due) : '(no date)'} → ${fdl(d)}`, val('tp_r') ? {note: val('tp_r'), from: t.due || '', to: d} : {from: t.due || '', to: d});
+    t.due = d; t.postponed = (t.postponed || 0) + 1; if (tClosed(t)) { t.status = 'open'; t.done = false; t.doneAt = null; }
+    commit(); A.task(id); toast(`Moved to ${fdl(d)}`);
+  },
+  taskComment(id) { const t = D.tasks.find(x => x.id === id), c = $('#tk_c').value.trim(); if (!c) return; tLog(t, 'comment', c); commit(); A.task(id); },
+  taskCommentDel(id, lid) { const t = D.tasks.find(x => x.id === id); if (!confirm('Delete this comment?')) return; t.log = (t.log || []).filter(l => l.id !== lid); commit(); A.task(id); },
+  toggleTask(id) { const t = D.tasks.find(x => x.id === id); A.taskStatus(id, tClosed(t) ? 'open' : 'done'); },
   bodyLog() {
     const last = [...D.body].sort((a, b) => a.date < b.date ? -1 : 1).pop() || {};
     modal(`<h2>Body log</h2><div class="formgrid"><label class="f">Weight (kg)<input type="number" step="0.1" id="bd_w" placeholder="${last.weight || ''}"></label><label class="f">Waist (cm) — at the navel<input type="number" step="0.1" id="bd_ws" placeholder="${last.waist || ''}"></label><label class="f">Date<input type="date" id="bd_d" value="${TODAY}"></label></div>
@@ -2484,7 +2561,7 @@ function quickAdd() {
 function qaGo() {
   const p = qaResolve(); if (!p || !$('#qa')) return; closeModal();
   if (p.kind === 'exp') { D.transactions.push({id: uid(), date: p.date, amount: r2(p.amount), category: p.cat, bucket: p.bucket, note: p.note, source: p.src}); limitWarn(p.cat, p.amount); }
-  if (p.kind === 'task') D.tasks.push({id: uid(), title: p.title, due: p.due, done: false, repeat: p.repeat || null, remindBefore: p.repeat ? 7 : 0});
+  if (p.kind === 'task') { const n = {id: uid(), title: p.title, due: p.due, done: false, status: 'open', repeat: p.repeat || null, remindBefore: p.repeat ? 7 : 0}; tLog(n, 'created', 'Created with quick add'); D.tasks.push(n); }
   if (p.kind === 'weight' || p.kind === 'waist') { const ex = D.body.find(b => b.date === TODAY), k = p.kind; if (ex) ex[k] = p.v; else D.body.push({id: uid(), date: TODAY, weight: k === 'weight' ? p.v : null, waist: k === 'waist' ? p.v : null}); }
   if (p.kind === 'goal') D.lifeGoals.push({id: uid(), created: TODAY, status: 'active', log: [], title: p.title, category: 'Personal', kind: 'simple', targetDate: p.due, remind: 'weekly', remindDay: 0, steps: []});
   if (p.kind === 'wish') D.wishlist.push({id: uid(), added: TODAY, bought: false, name: p.name, price: r2(p.price), bucket: p.bucket, link: '', note: '', category: p.bucket === 'needs' ? 'Other' : 'Shopping'});
